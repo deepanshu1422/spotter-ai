@@ -8,7 +8,12 @@ import { riskColor, riskLabel, RISK_COLORS, UNKNOWN_COLOR } from "../lib/risk";
 import { cumulativeMiles, truckAt } from "../lib/timeline";
 import { EndpointIcon } from "./PlaceInput";
 
-const MAP_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
+// Voyager shows the highway network (what a driver reads routes against) without competing with
+// the risk colours. If CARTO is unreachable or blocked, fall back to OpenFreeMap.
+const MAP_STYLES = [
+  "https://tiles.openfreemap.org/styles/liberty",
+  "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
+];
 const US_VIEW = { longitude: -96, latitude: 39, zoom: 3.6 };
 
 export type HeatMetric = "risk" | "wind" | "rain" | "snow";
@@ -48,6 +53,8 @@ export function MapView(props: Props) {
   const mapRef = useRef<MapRef>(null);
   const [popup, setPopup] = useState<PopupState | null>(null);
   const [cursor, setCursor] = useState("");
+  const [styleIndex, setStyleIndex] = useState(0);
+  const [mapReady, setMapReady] = useState(false);
 
   const selected = plan?.routes.find((r) => r.id === selectedId) ?? null;
   const cumMiles = useMemo(() => (selected ? cumulativeMiles(selected.geometry) : []), [selected]);
@@ -94,7 +101,13 @@ export function MapView(props: Props) {
     <MapGL
       ref={mapRef}
       initialViewState={US_VIEW}
-      mapStyle={MAP_STYLE}
+      mapStyle={MAP_STYLES[styleIndex]}
+      onLoad={() => setMapReady(true)}
+      onError={(e) => {
+        // Style or tile host failed before the map came up: try the next basemap.
+        if (!mapReady && styleIndex < MAP_STYLES.length - 1) setStyleIndex((i) => i + 1);
+        else console.warn("map error", e.error);
+      }}
       style={{ width: "100%", height: "100%" }}
       interactiveLayerIds={plan ? ["checkpoints", "stops", "route-hit"] : []}
       cursor={cursor}

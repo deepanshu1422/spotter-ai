@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api/client";
 import type { Checkpoint, TripPlan } from "./api/types";
 import { CheckpointTable } from "./components/CheckpointTable";
@@ -42,6 +42,15 @@ export default function App() {
     const req = toRequest(f);
     if (typeof req !== "string") planMutation.mutate(req);
   };
+
+  // Open on a real plan (the prefilled example) so the map is never an empty canvas.
+  const autoPlanned = useRef(false);
+  useEffect(() => {
+    if (autoPlanned.current) return;
+    autoPlanned.current = true;
+    submit(form);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const selected = plan?.routes.find((r) => r.id === selectedId) ?? null;
   const cum = useMemo(() => (selected ? cumulativeMiles(selected.geometry) : []), [selected]);
@@ -159,7 +168,14 @@ export default function App() {
           </div>
         ) : (
           <div className="pointer-events-none absolute top-4 left-4 max-w-xs rounded-md border border-line bg-white/95 px-3 py-2.5 text-[13px] leading-relaxed shadow-sm">
-            Three truck routes, each checked against the forecast for the hour the truck gets there.
+            {planMutation.isPending ? (
+              <span className="flex items-center gap-2">
+                <span className="size-3 animate-spin rounded-full border-2 border-line border-t-accent" />
+                Finding routes and reading forecasts along them…
+              </span>
+            ) : (
+              "Three truck routes, each checked against the forecast for the hour the truck gets there."
+            )}
           </div>
         )}
       </main>
