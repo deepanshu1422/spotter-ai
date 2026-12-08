@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 330" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">
+  <rect width="900" height="330" fill="#ffffff"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
+  <g fill="#0f172a">
+    <rect x="20" y="30" width="200" height="270" rx="12" fill="#e6f0f2" stroke="#0f3d4c"/>
+    <text x="120" y="56" text-anchor="middle" font-weight="700">React (Vercel)</text>
+    <text x="40" y="90">Trip form + geocode</text>
+    <text x="40" y="118">Route cards + "why"</text>
+    <text x="40" y="146">Checkpoint table</text>
+    <text x="40" y="174">MapLibre map</text>
+    <text x="40" y="202">Heatmap field</text>
+    <text x="40" y="230">0-48 h slider / play</text>
+    <text x="40" y="258">Truck + HOS stops</text>
+
+    <rect x="300" y="30" width="330" height="270" rx="12" fill="#f8fafc" stroke="#334155"/>
+    <text x="465" y="56" text-anchor="middle" font-weight="700">Django API (Railway)</text>
+    <rect x="320" y="72" width="140" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="390" y="94" text-anchor="middle">routing</text>
+    <rect x="320" y="118" width="140" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="390" y="140" text-anchor="middle">sampling + HOS</text>
+    <rect x="320" y="164" width="140" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="390" y="186" text-anchor="middle">weather (cache)</text>
+    <rect x="470" y="72" width="140" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="540" y="94" text-anchor="middle">risk rules</text>
+    <rect x="470" y="118" width="140" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="540" y="140" text-anchor="middle">recommend</text>
+    <rect x="470" y="164" width="140" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="540" y="186" text-anchor="middle">heatmap grid</text>
+    <text x="320" y="232" fill="#475569">POST /api/trips/plan</text>
+    <text x="320" y="254" fill="#475569">POST /api/trips/heatmap</text>
+    <text x="320" y="276" fill="#475569">GET  /api/geocode</text>
+
+    <rect x="710" y="40" width="170" height="70" rx="12" fill="#fff7ed" stroke="#f97316"/>
+    <text x="795" y="68" text-anchor="middle" font-weight="700">OpenRouteService</text>
+    <text x="795" y="90" text-anchor="middle" fill="#475569">driving-hgv (OSRM fallback)</text>
+    <rect x="710" y="130" width="170" height="70" rx="12" fill="#f0fdf4" stroke="#22c55e"/>
+    <text x="795" y="158" text-anchor="middle" font-weight="700">Open-Meteo</text>
+    <text x="795" y="180" text-anchor="middle" fill="#475569">hourly wind / rain / snow</text>
+    <rect x="710" y="220" width="170" height="70" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="795" y="248" text-anchor="middle" font-weight="700">Geocoding</text>
+    <text x="795" y="270" text-anchor="middle" fill="#475569">ORS / Photon</text>
+  </g>
+  <g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M222 140H296"/><path d="M296 190H222"/>
+    <path d="M632 80H706"/><path d="M632 170H706"/><path d="M632 260H706"/>
+  </g>
+</svg>

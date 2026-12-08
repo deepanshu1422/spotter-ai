@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-ink: #0f172a;
+  --color-brand: #0f3d4c;
+  --color-brand-soft: #e6f0f2;
+  --color-risk-0: #22c55e;
+  --color-risk-1: #eab308;
+  --color-risk-2: #f97316;
+  --color-risk-3: #dc2626;
+  --color-risk-4: #7e22ce;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #f8fafc;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.maplibregl-popup-content {
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.18);
+}
+
+input[type="range"].timeline {
+  accent-color: var(--color-brand);
+}
