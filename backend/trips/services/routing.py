@@ -30,6 +30,7 @@ DUPLICATE_OVERLAP = 0.80  # Routes sharing more than this share of their cells a
 MAX_DETOUR_FACTOR = 1.6  # Ignore detours more than 60% slower than the fastest route.
 DETOUR_OFFSETS = (0.18, -0.18, 0.32, -0.32)  # Sideways offset as a fraction of trip length.
 LB_PER_TONNE = 2204.62
+DETOUR_PARALLEL = 2  # the public routing servers throttle bursts; 2 at a time is reliable
 
 
 class RoutingError(Exception):
@@ -180,15 +181,20 @@ def _detour_routes(origin: LonLat, destination: LonLat, load_lb: float) -> list[
     vias = [offset_point(mid, perp[0] * f * length, perp[1] * f * length) for f in DETOUR_OFFSETS]
 
     def one(via: LonLat) -> Route | None:
-        try:
-            route = _fetch([origin, via, destination], load_lb, alternatives=False)[0]
-        except (RoutingError, httpx.HTTPError) as exc:  # a detour that fails is simply skipped
-            log.info("detour via %s skipped: %s", via, exc)
-            return None
-        route.provider += "+via"
-        return route
+        for attempt in range(2):
+            try:
+                route = _fetch([origin, via, destination], load_lb, alternatives=False)[0]
+            except httpx.TimeoutException as exc:
+                log.info("detour via %s timed out (attempt %d): %s", via, attempt + 1, exc)
+                continue
+            except (RoutingError, httpx.HTTPError) as exc:  # e.g. waypoint not routable: skip it
+                log.info("detour via %s skipped: %s", via, exc)
+                return None
+            route.provider += "+via"
+            return route
+        return None
 
-    with ThreadPoolExecutor(max_workers=len(vias)) as pool:
+    with ThreadPoolExecutor(max_workers=DETOUR_PARALLEL) as pool:
         return [r for r in pool.map(one, vias) if r is not None]
 
 
