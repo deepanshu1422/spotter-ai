@@ -52,6 +52,7 @@ def test_plan_routes_tops_up_with_detours(settings):
         return httpx.Response(200, json=osrm_payload([([[-100, 40], via, [-98, 40]], 4000)]))
 
     respx.get(url__startswith="https://router.project-osrm.org").mock(side_effect=handler)
+    respx.get(routing.PHOTON_REVERSE_URL).mock(return_value=httpx.Response(200, json={"features": []}))
     routes = plan_routes((-100, 40), (-98, 40), 30_000)
     assert len(routes) == 3
     assert [r.label for r in routes] == ["Route A", "Route B", "Route C"]
@@ -112,7 +113,19 @@ def test_plan_routes_is_cached(settings):
     calls = respx.get(url__startswith="https://router.project-osrm.org").mock(
         return_value=httpx.Response(200, json=osrm_payload([([[-90, 35], [-89, 35], [-88, 35]], 3600)]))
     )
+    respx.get(routing.PHOTON_REVERSE_URL).mock(return_value=httpx.Response(200, json={"features": []}))
     plan_routes((-90, 35), (-88, 35), 30_000)
     first = calls.call_count
     plan_routes((-90, 35), (-88, 35), 30_000)
     assert calls.call_count == first
+
+
+@respx.mock
+def test_detour_waypoint_snaps_to_nearest_town(settings):
+    from django.core.cache import cache
+
+    cache.clear()
+    respx.get(routing.PHOTON_REVERSE_URL).mock(
+        return_value=httpx.Response(200, json={"features": [{"geometry": {"coordinates": [-116.12, 45.93]}}]})
+    )
+    assert routing._nearest_town((-115.39, 45.53)) == (-116.12, 45.93)

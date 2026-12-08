@@ -26,6 +26,8 @@ log = logging.getLogger(__name__)
 # api.openrouteservice.org was retired on 2026-11-24 (HTTP 410); HeiGIT serves ORS from api.heigit.org.
 ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions/driving-hgv/geojson"
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving/{coords}"
+PHOTON_REVERSE_URL = "https://photon.komoot.io/reverse"
+TOWN_SEARCH_RADIUS_KM = 80
 
 TARGET_ROUTES = 3
 ORS_ALTERNATIVES_MAX_MI = 60  # ORS public API refuses alternative_routes beyond ~100 km.
@@ -203,6 +205,9 @@ def _plan_routes(origin: LonLat, destination: LonLat, load_lb: float) -> list[Ro
         candidates.extend(_detour_routes(origin, destination, load_lb))
 
     chosen = _distinct(candidates)[:TARGET_ROUTES]
+    if len(chosen) < TARGET_ROUTES:
+        # Sparse road networks: rather than show one route, accept detours that double back a little.
+        chosen = _distinct(candidates, max_backtrack=1.0)[:TARGET_ROUTES]
     for i, route in enumerate(chosen):
         route.label = f"Route {chr(ord('A') + i)}"
     return chosen
@@ -214,9 +219,12 @@ def _detour_routes(origin: LonLat, destination: LonLat, load_lb: float) -> list[
     length = (east**2 + north**2) ** 0.5
     perp = (-north / length, east / length)  # unit vector, left of travel direction
     mid = ((origin[0] + destination[0]) / 2, (origin[1] + destination[1]) / 2)
-    vias = [offset_point(mid, perp[0] * f * length, perp[1] * f * length) for f in DETOUR_OFFSETS]
+    raw = [offset_point(mid, perp[0] * f * length, perp[1] * f * length) for f in DETOUR_OFFSETS]
 
-    def one(via: LonLat) -> Route | None:
+    def one(point: LonLat) -> Route | None:
+        # A waypoint dropped in open country routes up a dead-end side road and back (a spur), or
+        # fails to snap at all. Steering through the nearest town keeps detours on real highways.
+        via = _nearest_town(point) or point
         for attempt in range(2):
             try:
                 route = _fetch([origin, via, destination], load_lb, alternatives=False)[0]
@@ -231,10 +239,36 @@ def _detour_routes(origin: LonLat, destination: LonLat, load_lb: float) -> list[
         return None
 
     with ThreadPoolExecutor(max_workers=DETOUR_PARALLEL_ORS if settings.ORS_API_KEY else DETOUR_PARALLEL) as pool:
-        return [r for r in pool.map(one, vias) if r is not None]
+        return [r for r in pool.map(one, raw) if r is not None]
 
 
-def _distinct(routes: list[Route]) -> list[Route]:
+def _nearest_town(point: LonLat) -> LonLat | None:
+    """Nearest town/city/village to a point (Photon, OSM data, no key); None if none nearby."""
+    key = f"town:{point[0]:.2f},{point[1]:.2f}"
+    hit = cache.get(key)
+    if hit is not None:
+        return tuple(hit) if hit else None
+    params = [
+        ("lon", f"{point[0]:.5f}"),
+        ("lat", f"{point[1]:.5f}"),
+        ("limit", "1"),
+        ("radius", str(TOWN_SEARCH_RADIUS_KM)),
+        ("osm_tag", "place:city"),
+        ("osm_tag", "place:town"),
+        ("osm_tag", "place:village"),
+    ]
+    try:
+        with _client() as client:
+            resp = client.get(PHOTON_REVERSE_URL, params=params)
+        features = resp.json().get("features", []) if resp.status_code == 200 else []
+    except (httpx.HTTPError, ValueError):
+        return None  # not cached: try again next time
+    town = tuple(features[0]["geometry"]["coordinates"][:2]) if features else None
+    cache.set(key, list(town) if town else [], ROUTE_CACHE_TTL_S)
+    return town
+
+
+def _distinct(routes: list[Route], max_backtrack: float = MAX_BACKTRACK) -> list[Route]:
     """Fastest-first list with near-duplicates and absurd detours removed."""
     ordered = sorted(routes, key=lambda r: r.duration_s)
     fastest = ordered[0].duration_s
@@ -242,7 +276,7 @@ def _distinct(routes: list[Route]) -> list[Route]:
     for route in ordered:
         if route.duration_s > fastest * MAX_DETOUR_FACTOR:
             continue
-        if route.provider.endswith("+via") and _backtrack_share(route) > MAX_BACKTRACK:
+        if route.provider.endswith("+via") and _backtrack_share(route) > max_backtrack:
             continue
         cells = _cells(route)
         if all(_overlap(cells, other) < DUPLICATE_OVERLAP for _, other in kept):

@@ -19,3 +19,8 @@ dist/
 .DS_Store
 .vercel
 *.tsbuildinfo
+
+# Demo video build artefacts
+demo/out/
+demo/work/
+demo/node_modules/
