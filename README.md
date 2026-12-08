@@ -1,4 +1,4 @@
-# Weather-Aware Truck Routing
+# Stormline: weather-aware truck routing
 
 React + Django app that helps a truck driver choose the safest route using weather, load weight and travel time.
 
@@ -15,8 +15,8 @@ Enter an origin, a destination, a departure time and a load weight. The app:
 
 ## Live
 
-- App: _set after deploy_
-- API: _set after deploy_ (`GET /api/health`)
+- App: https://stormline-kappa.vercel.app
+- API: https://api-production-3b3df9b9.up.railway.app/api/health
 
 ## Run locally
 
