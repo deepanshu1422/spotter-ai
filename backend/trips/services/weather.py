@@ -28,7 +28,7 @@ OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 CELL_DEG = 0.1
 CHUNK = 100
 MAX_PARALLEL = 2  # Open-Meteo rejects bursts of concurrent requests from one IP
-RETRIES = 3
+RETRIES = 2
 CACHE_TTL_S = 30 * 60
 FORECAST_DAYS = 7
 PAST_DAYS = 1
@@ -37,6 +37,10 @@ HOURLY_VARS = ("wind_speed_10m", "wind_gusts_10m", "rain", "snowfall")
 
 class WeatherError(Exception):
     pass
+
+
+class WeatherRateLimited(WeatherError):
+    """Open-Meteo's per-minute quota is used up; the request can be retried shortly."""
 
 
 @dataclass(frozen=True)
@@ -78,18 +82,22 @@ class Forecast:
         return Sample(*values)
 
 
-def snap(point: LonLat) -> tuple[float, float]:
+def snap(point: LonLat, cell_deg: float = CELL_DEG) -> tuple[float, float]:
     lon, lat = point
-    return (round(round(lon / CELL_DEG) * CELL_DEG, 2), round(round(lat / CELL_DEG) * CELL_DEG, 2))
+    return (round(round(lon / cell_deg) * cell_deg, 2), round(round(lat / cell_deg) * cell_deg, 2))
 
 
 def _cache_key(cell: tuple[float, float]) -> str:
     return f"om:{cell[0]:.2f}:{cell[1]:.2f}"
 
 
-def get_forecasts(points: list[LonLat]) -> list[Forecast]:
-    """Forecast for each input point (same order). Shared cells are fetched once."""
-    cells = [snap(p) for p in points]
+def get_forecasts(points: list[LonLat], cell_deg: float = CELL_DEG) -> list[Forecast]:
+    """Forecast for each input point (same order). Shared cells are fetched once.
+
+    A coarser `cell_deg` (used by the heatmap) means fewer distinct locations, so fewer calls
+    against Open-Meteo's per-minute quota and more cache hits between trips.
+    """
+    cells = [snap(p, cell_deg) for p in points]
     unique = list(dict.fromkeys(cells))
     found: dict[tuple[float, float], Forecast] = {}
     missing = []
@@ -128,9 +136,11 @@ def _fetch_chunk(cells: list[tuple[float, float]]) -> list[Forecast]:
                 resp = client.get(OPEN_METEO_URL, params=params)
                 if resp.status_code != 429 or attempt == RETRIES:
                     break
-                time.sleep(0.8 * 2**attempt)  # rate limited: back off and retry
+                time.sleep(0.8 * 2**attempt)  # short burst limit: back off and retry
     except httpx.HTTPError as exc:
         raise WeatherError(f"Weather service unreachable: {exc}") from exc
+    if resp.status_code == 429:
+        raise WeatherRateLimited("The weather service is busy (per-minute limit). Try again in a minute.")
     if resp.status_code != 200:
         reason = resp.json().get("reason") if "json" in resp.headers.get("content-type", "") else None
         raise WeatherError(f"Weather service error: {reason or resp.status_code}")

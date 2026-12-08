@@ -111,7 +111,7 @@ def recommend(candidates: list[Candidate]) -> tuple[Candidate, str]:
         f"{r.high_mi:.0f} mi on {runner.label}.",
         3: f"Severe and High exposure tie; it has the lowest average risk ({_fmt_avg(b.avg_risk)} vs "
         f"{_fmt_avg(r.avg_risk)} on {runner.label}).",
-        4: "Weather risk is effectively equal across routes, so the shortest travel time wins.",
+        4: _tie_sentence(b),
     }[decisive]
     if decisive == 4:
         return best, reason
@@ -128,3 +128,13 @@ def _fmt_duration(seconds: float) -> str:
 
 def _fmt_avg(value: float | None) -> str:
     return "unknown" if value is None else f"{value:.2f}"
+
+
+def _tie_sentence(s: Summary) -> str:
+    worst = Level(s.max_level).label.lower() if s.max_level is not None else "unknown"
+    if s.severe_plus_mi == 0 and s.high_mi == 0:
+        return (
+            f"No route meets High or Severe weather (worst is {worst}) and average risk is within 0.1, "
+            "so the shortest travel time wins."
+        )
+    return "Weather exposure is the same on every route to within half a mile, so the shortest travel time wins."

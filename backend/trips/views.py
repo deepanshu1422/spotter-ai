@@ -11,9 +11,16 @@ from .services import geocode
 from .services.heatmap import build_heatmap
 from .services.planner import plan_trip
 from .services.routing import RoutingError
-from .services.weather import WeatherError
+from .services.weather import WeatherError, WeatherRateLimited
 
 log = logging.getLogger(__name__)
+
+
+def _rate_limited(exc: Exception) -> Response:
+    log.info("weather rate limited: %s", exc)
+    resp = Response({"error": str(exc), "retry_after": 30}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    resp["Retry-After"] = "30"
+    return resp
 
 
 def _upstream_error(exc: Exception) -> Response:
@@ -50,6 +57,8 @@ def plan_view(request: Request) -> Response:
         )
     except RoutingError as exc:
         return Response({"error": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+    except WeatherRateLimited as exc:
+        return _rate_limited(exc)
     except (WeatherError, httpx.HTTPError) as exc:
         return _upstream_error(exc)
     return Response(result)
@@ -62,6 +71,8 @@ def heatmap_view(request: Request) -> Response:
     d = body.validated_data
     try:
         result = build_heatmap([(p[0], p[1]) for p in d["points"]], d["departure"], d["load_lb"])
+    except WeatherRateLimited as exc:
+        return _rate_limited(exc)
     except (WeatherError, httpx.HTTPError) as exc:
         return _upstream_error(exc)
     return Response(result)

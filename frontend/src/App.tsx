@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api/client";
+import { api, ApiError } from "./api/client";
 import type { Checkpoint, TripPlan } from "./api/types";
 import { CheckpointTable } from "./components/CheckpointTable";
 import { Legend } from "./components/Legend";
@@ -36,7 +36,17 @@ export default function App() {
     queryFn: () => api.heatmap(plan!.corridor, plan!.departure, plan!.load_lb),
     enabled: !!plan,
     staleTime: 10 * 60_000,
+    // The weather provider has a per-minute quota; when it says "busy", wait it out and retry.
+    retry: (count, err) => (err instanceof ApiError && err.retryable ? count < 4 : count < 1),
+    retryDelay: (_count, err) => (err instanceof ApiError && err.retryable ? 30_000 : 2_000),
   });
+  const heatmapStatus = heatmapQuery.isSuccess
+    ? "ready"
+    : heatmapQuery.failureCount > 0 && heatmapQuery.isFetching
+      ? "retrying"
+      : heatmapQuery.isError
+        ? "error"
+        : "loading";
 
   const submit = (f: FormState) => {
     const req = toRequest(f);
@@ -162,7 +172,7 @@ export default function App() {
               onMetric={setMetric}
               showHeatmap={showHeatmap}
               onShowHeatmap={setShowHeatmap}
-              heatmapStatus={heatmapQuery.isError ? "error" : heatmapQuery.isFetching ? "loading" : "ready"}
+              heatmapStatus={heatmapStatus}
               truckNote={truckNote}
             />
           </div>

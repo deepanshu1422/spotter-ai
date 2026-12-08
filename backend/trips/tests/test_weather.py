@@ -35,3 +35,15 @@ def test_nearby_points_share_one_fetch():
     assert route.call_count == 1
     get_forecasts(pts)  # cached
     assert route.call_count == 1
+
+
+@respx.mock
+def test_rate_limit_raises_retryable_error(monkeypatch):
+    import pytest
+
+    from trips.services import weather
+
+    monkeypatch.setattr(weather.time, "sleep", lambda _s: None)
+    respx.get(OPEN_METEO_URL).mock(return_value=httpx.Response(429, json={"reason": "Minutely API request limit exceeded"}))
+    with pytest.raises(weather.WeatherRateLimited):
+        get_forecasts([(-80.0, 30.0)])

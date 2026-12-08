@@ -16,11 +16,12 @@ from .sampling import drive_time_at_mile
 from .weather import get_forecasts
 
 HOURS = 48
-LATERAL_OFFSETS_MI = (-50, -25, 0, 25, 50)
-TARGET_POINTS_PER_ROUTE = 32  # samples along each route before lateral fan-out
+LATERAL_OFFSETS_MI = (-45, 0, 45)
+TARGET_POINTS_PER_ROUTE = 28  # samples along each route before lateral fan-out
 MIN_SPACING_MI = 12
-DEDUPE_DEG = 0.3
-MAX_POINTS = 400  # each point is one Open-Meteo "call" against its daily quota
+DEDUPE_DEG = 0.35
+WEATHER_CELL_DEG = 0.25  # coarser than checkpoints: a smooth field does not need 7-mile detail
+MAX_POINTS = 220  # each point is one Open-Meteo "call" against its daily quota
 
 
 def corridor_points(routes: list[Route]) -> list[LonLat]:
@@ -52,7 +53,7 @@ def corridor_points(routes: list[Route]) -> list[LonLat]:
 
 
 def build_heatmap(points: list[LonLat], departure: datetime, load_lb: float) -> dict:
-    forecasts = get_forecasts(points)
+    forecasts = get_forecasts(points, cell_deg=WEATHER_CELL_DEG)
     hours = [departure + timedelta(hours=h) for h in range(HOURS + 1)]
     risk, wind, rain, snow = [], [], [], []
     for fc in forecasts:

@@ -2,7 +2,19 @@ import type { Heatmap, LonLat, Place, PlanRequest, TripPlan } from "./types";
 
 const BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+  ) {
+    super(message);
+  }
+
+  /** The provider asked us to come back shortly (weather per-minute quota). */
+  get retryable(): boolean {
+    return this.status === 503;
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let resp: Response;
@@ -15,7 +27,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError("Cannot reach the server. Check your connection and try again.");
   }
   const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new ApiError(describeError(data, resp.status));
+  if (!resp.ok) throw new ApiError(describeError(data, resp.status), resp.status);
   return data as T;
 }
 

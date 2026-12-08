@@ -52,3 +52,11 @@ def test_routing_error_is_422(client):
 
 def test_health(client):
     assert client.get("/api/health").json() == {"ok": True}
+
+
+def test_weather_rate_limit_is_503_with_retry_after(client):
+    from trips.services.weather import WeatherRateLimited
+
+    with mock.patch("trips.views.plan_trip", side_effect=WeatherRateLimited("busy")):
+        resp = client.post("/api/trips/plan", body(), format="json")
+    assert resp.status_code == 503 and resp["Retry-After"] == "30"

@@ -8,12 +8,10 @@ import { riskColor, riskLabel, RISK_COLORS, UNKNOWN_COLOR } from "../lib/risk";
 import { cumulativeMiles, truckAt } from "../lib/timeline";
 import { EndpointIcon } from "./PlaceInput";
 
-// Voyager shows the highway network (what a driver reads routes against) without competing with
-// the risk colours. If CARTO is unreachable or blocked, fall back to OpenFreeMap.
-const MAP_STYLES = [
-  "https://tiles.openfreemap.org/styles/liberty",
-  "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
-];
+// OpenFreeMap Liberty, vendored in /public with its slow Natural Earth raster layer removed and
+// green land fills muted so they don't read as "Low" risk. Shows roads, cities and state lines.
+// If its vector tiles can't be reached, fall back to CARTO Voyager.
+const MAP_STYLES = ["/map-style.json", "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"];
 const US_VIEW = { longitude: -96, latitude: 39, zoom: 3.6 };
 
 export type HeatMetric = "risk" | "wind" | "rain" | "snow";

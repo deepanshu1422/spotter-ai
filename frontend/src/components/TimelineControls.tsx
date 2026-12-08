@@ -21,7 +21,7 @@ interface Props {
   onMetric: (m: HeatMetric) => void;
   showHeatmap: boolean;
   onShowHeatmap: (v: boolean) => void;
-  heatmapStatus: "loading" | "error" | "ready";
+  heatmapStatus: "loading" | "retrying" | "error" | "ready";
   truckNote: string | null;
 }
 
@@ -90,6 +90,7 @@ export function TimelineControls(p: Props) {
             <input type="checkbox" className="accent-accent" checked={p.showHeatmap} onChange={(e) => p.onShowHeatmap(e.target.checked)} />
             Weather layer
             {p.heatmapStatus === "loading" && <span className="size-3 animate-spin rounded-full border-2 border-line border-t-accent" />}
+            {p.heatmapStatus === "retrying" && <span className="text-muted">provider busy, retrying…</span>}
             {p.heatmapStatus === "error" && <span className="text-risk-3">unavailable</span>}
           </label>
         </div>
