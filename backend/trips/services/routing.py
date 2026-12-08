@@ -21,7 +21,8 @@ from .geo import METERS_PER_MILE, LonLat, cumulative_miles, haversine_mi, local_
 
 log = logging.getLogger(__name__)
 
-ORS_URL = "https://api.openrouteservice.org/v2/directions/driving-hgv/geojson"
+# api.openrouteservice.org was retired on 2026-11-24 (HTTP 410); HeiGIT serves ORS from api.heigit.org.
+ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions/driving-hgv/geojson"
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving/{coords}"
 
 TARGET_ROUTES = 3
@@ -30,6 +31,7 @@ DUPLICATE_OVERLAP = 0.80  # Routes sharing more than this share of their cells a
 MAX_DETOUR_FACTOR = 1.6  # Ignore detours more than 60% slower than the fastest route.
 DETOUR_OFFSETS = (0.18, -0.18, 0.32, -0.32)  # Sideways offset as a fraction of trip length.
 LB_PER_TONNE = 2204.62
+ORS_SNAP_RADIUS_M = 10_000
 DETOUR_PARALLEL = 2  # the public routing servers throttle bursts; 2 at a time is reliable
 
 
@@ -64,6 +66,9 @@ def _client() -> httpx.Client:
 def _ors_routes(waypoints: list[LonLat], load_lb: float, alternatives: bool) -> list[Route]:
     body: dict = {
         "coordinates": [list(p) for p in waypoints],
+        # Snap up to 10 km: geocoded endpoints and detour waypoints often sit off the road network
+        # (ORS's default 350 m rejects a waypoint dropped in a field).
+        "radiuses": [ORS_SNAP_RADIUS_M] * len(waypoints),
         "instructions": True,
         "units": "m",
         "options": {

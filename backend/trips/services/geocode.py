@@ -11,7 +11,7 @@ import httpx
 from django.conf import settings
 from django.core.cache import cache
 
-ORS_AUTOCOMPLETE = "https://api.openrouteservice.org/geocode/autocomplete"
+ORS_AUTOCOMPLETE = "https://api.heigit.org/pelias/v1/autocomplete"
 PHOTON = "https://photon.komoot.io/api/"
 CACHE_TTL_S = 24 * 3600
 LIMIT = 6

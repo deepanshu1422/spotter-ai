@@ -111,6 +111,7 @@ frontend/  Vite + React 19 + TypeScript, MapLibre GL (react-map-gl), TanStack Qu
 - **Web → Vercel** from `frontend/`. Env: `VITE_API_URL=https://<api host>`.
 
 ## Trade-offs and limits
+- ORS moved from `api.openrouteservice.org` (retired 2026-11-24, HTTP 410) to `api.heigit.org/openrouteservice`; the API uses the new host and a 10 km waypoint snap radius so detour points off the road network still route.
 - Free provider tiers: ORS 2,000 directions/day, Open-Meteo 10,000 location-calls/day. Caching keeps a typical plan + heatmap to ~10 routing calls and ~300–500 weather points.
 - Forecasts run 7 days out; departures are limited to the next 5 days, and anything beyond the horizon shows as "No forecast".
 - Detour alternatives are heuristic. On a road network with only one sensible corridor, the 2nd and 3rd options can be clearly slower; they are still shown so the driver sees the trade-off.
