@@ -74,16 +74,17 @@ How the brief's edge cases are read:
 
 ### Recommendation (`recommend.py`)
 - The stretch between two checkpoints takes the **worse** of its two ends (conservative). If either end has no forecast, the stretch counts as unknown.
-- Routes are compared lexicographically:
+- Routes go through elimination rounds in the assessment's order. Each round keeps every route within a tolerance of the best value, and the next round only breaks ties among the survivors:
   1. **No Travel miles**, then **Severe-or-worse miles**. No Travel counts as Severe; otherwise 10 No-Travel miles would "beat" 50 Severe miles.
-  2. **High miles**
-  3. **Average risk** (distance-weighted level, compared in 0.1 steps so a 0.01 difference cannot override hours of driving)
+  2. **High miles** (miles compared to within 0.5 mi: rounding noise between providers)
+  3. **Average risk** (distance-weighted level; routes within 0.1 of the best survive, so a 0.01 difference cannot override hours of driving)
   4. **Travel time** (including HOS stops)
-- The rationale names the criterion that decided it ("Fewest Severe miles: 0 vs 42 on Route B. It takes 38 min longer than Route A.").
+- Tolerances are measured from the best route, not fixed buckets. With 0.1 buckets, 0.04 and 0.06 would "differ" while 0.06 and 0.14 would "tie". That edge case once dropped the fastest route while the rationale credited travel time; there is a regression test for it.
+- The rationale explains why the fastest route lost ("Fewest Severe miles: 0 mi vs 42 mi on Route A. It takes 38 min longer than Route A, the fastest."), or why the fastest one won.
 - If even the best route has Severe miles, the API retries departures 1–24 h later against the forecasts it already has (no extra API calls). It then suggests the earliest one that clears them, as a one-click "Re-plan departing X h later".
 
 ### Heatmap (`heatmap.py`, `MapView.tsx`)
-- Corridor points are spaced along every route, with ±25 and ±50 mile lateral offsets, de-duplicated on a grid and capped at 400 points (each point counts against Open-Meteo's free quota).
+- Corridor points are spaced along every route, plus a parallel line 45 miles to each side, de-duplicated on a grid and capped at 220 points (each point counts against Open-Meteo's free quota).
 - One request returns all 49 hours × 4 layers (risk incl. load rules, wind, rain, snow). Everything is stored once in GeoJSON feature properties, so **moving the slider only swaps a paint expression**: no data is re-uploaded, and the GPU redraws. The expression blends the two neighbouring forecast hours, so the field changes smoothly between hours, and playback holds 120 fps (worst frame 9 ms in testing).
 - Each point is a soft disc coloured by **its own value** (not a density sum like a classic heatmap), mapped onto the same 0–4 scale and band edges as the checkpoints. Colours mean the same thing on every layer. Click anywhere on the field to read the values there.
 

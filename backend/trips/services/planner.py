@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 from .geo import LonLat
 from .heatmap import corridor_points
-from .recommend import Candidate, Summary, rank_key, recommend, summarize
+from .recommend import Candidate, Summary, eliminate, recommend, summarize
 from .risk import Level, assess
 from .routing import Route, plan_routes
 from .sampling import Checkpoint, Stop, hos_stops, sample_checkpoints, stop_locations, timeline
@@ -108,9 +108,11 @@ def _delay_suggestion(evaluated: list[EvaluatedRoute], best: EvaluatedRoute, loa
                 continue  # beyond the forecast horizon: cannot vouch for it
             summary = summarize([cp.mile for cp in e.checkpoints], levels)
             if summary.severe_plus_mi == 0:
-                options.append((rank_key(summary, e.total_s), e, summary))
+                options.append((Candidate(e.id, e.route.label, summary, e.total_s), e))
         if options:
-            _, e, summary = min(options, key=lambda o: o[0])
+            winner, _ = eliminate([c for c, _ in options])
+            e = next(e for c, e in options if c is winner)
+            summary = winner.summary
             return {
                 "delay_hours": hours,
                 "route_id": e.id,

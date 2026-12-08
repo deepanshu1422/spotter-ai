@@ -5,14 +5,19 @@ end levels (a conservative reading: if either end is Severe, assume the stretch 
 end has no forecast (beyond the horizon), the stretch counts as unknown and is left out of the
 averages.
 
-Ranking follows the assessment's order of preference, compared lexicographically:
+Choosing follows the assessment's order of preference as a sequence of elimination rounds.
+Each round keeps every route within a tolerance of the best value; the next round only
+breaks ties among the survivors:
 
-    1. fewest Severe miles  (No Travel counts as Severe-or-worse, and No Travel miles are
-                             compared first: 10 No-Travel miles must never beat 50 Severe ones)
-    2. fewest High miles
-    3. lowest average risk  (distance-weighted level, compared in 0.1 steps so a 0.01 difference
-                             does not override a large time saving)
-    4. shortest travel time
+    1. No-Travel miles      (compared first: 10 No-Travel miles must never beat 50 Severe ones)
+    2. Severe-or-worse miles
+    3. High miles           (miles compared to within half a mile: provider rounding noise)
+    4. average risk         (distance-weighted level; routes within 0.1 of the best survive, so a
+                             small difference does not override a large time saving)
+    5. shortest travel time
+
+Tolerances are relative to the best route, not fixed buckets: with buckets, 0.04 and 0.06 would
+"differ" while 0.06 and 0.14 would "tie".
 """
 from __future__ import annotations
 
@@ -65,20 +70,6 @@ def summarize(checkpoint_miles: list[float], levels: list[Level | None]) -> Summ
     )
 
 
-def rank_key(summary: Summary, duration_s: float) -> tuple:
-    def miles(v: float) -> float:
-        return round(v / MILES_STEP)
-
-    avg = summary.avg_risk if summary.avg_risk is not None else float(Level.NO_TRAVEL)
-    return (
-        miles(summary.no_travel_mi),
-        miles(summary.severe_plus_mi),
-        miles(summary.high_mi),
-        round(avg / AVG_RISK_STEP),
-        duration_s,
-    )
-
-
 @dataclass(frozen=True)
 class Candidate:
     id: str
@@ -87,35 +78,64 @@ class Candidate:
     duration_s: float
 
 
-def recommend(candidates: list[Candidate]) -> tuple[Candidate, str]:
-    """Pick the best route and explain the decisive reason in one sentence."""
-    ranked = sorted(candidates, key=lambda c: rank_key(c.summary, c.duration_s))
-    best = ranked[0]
-    fastest = min(candidates, key=lambda c: c.duration_s)
-    time_note = (
-        "It is also the fastest option."
-        if best is fastest
-        else f"It takes {_fmt_duration(best.duration_s - fastest.duration_s)} longer than {fastest.label}."
-    )
-    if len(ranked) == 1:
-        return best, f"Only one route is available. {time_note}"
+def _avg(s: Summary) -> float:
+    return s.avg_risk if s.avg_risk is not None else float(Level.NO_TRAVEL)  # unknown = assume worst
 
-    runner = ranked[1]
-    b, r = best.summary, runner.summary
-    key_b, key_r = rank_key(b, best.duration_s), rank_key(r, runner.duration_s)
-    decisive = next((i for i, (x, y) in enumerate(zip(key_b, key_r)) if x != y), 4)
+
+# (name, metric, tolerance) for each elimination round, in order of preference.
+ROUNDS = (
+    ("no_travel", lambda s: s.no_travel_mi, MILES_STEP),
+    ("severe", lambda s: s.severe_plus_mi, MILES_STEP),
+    ("high", lambda s: s.high_mi, MILES_STEP),
+    ("avg", _avg, AVG_RISK_STEP),
+)
+
+
+def eliminate(candidates: list[Candidate]) -> tuple[Candidate, dict[str, str]]:
+    """Run the elimination rounds. Returns the winner and, per eliminated route id, the round it lost."""
+    pool = list(candidates)
+    lost_in: dict[str, str] = {}
+    for name, metric, tol in ROUNDS:
+        best = min(metric(c.summary) for c in pool)
+        survivors = [c for c in pool if metric(c.summary) <= best + tol + 1e-9]
+        for c in pool:
+            if c not in survivors:
+                lost_in[c.id] = name
+        pool = survivors
+    return min(pool, key=lambda c: c.duration_s), lost_in
+
+
+def recommend(candidates: list[Candidate]) -> tuple[Candidate, str]:
+    """Pick the best route and explain, in a sentence or two, why it beats the fastest one."""
+    best, lost_in = eliminate(candidates)
+    fastest = min(candidates, key=lambda c: c.duration_s)
+    if len(candidates) == 1:
+        return best, "Only one route is available."
+    if best is fastest:
+        return best, _fastest_wins_sentence(best, candidates)
+
+    b, f = best.summary, fastest.summary
+    longer = f"It takes {_fmt_duration(best.duration_s - fastest.duration_s)} longer than {fastest.label}, the fastest."
     reason = {
-        0: f"Least No-Travel exposure: {b.no_travel_mi:.0f} mi vs {r.no_travel_mi:.0f} mi on {runner.label}.",
-        1: f"Fewest Severe miles: {b.severe_plus_mi:.0f} mi vs {r.severe_plus_mi:.0f} mi on {runner.label}.",
-        2: f"Severe exposure ties, and it has the fewest High-risk miles: {b.high_mi:.0f} mi vs "
-        f"{r.high_mi:.0f} mi on {runner.label}.",
-        3: f"Severe and High exposure tie; it has the lowest average risk ({_fmt_avg(b.avg_risk)} vs "
-        f"{_fmt_avg(r.avg_risk)} on {runner.label}).",
-        4: _tie_sentence(b),
-    }[decisive]
-    if decisive == 4:
-        return best, reason
-    return best, f"{reason} {time_note}"
+        "no_travel": f"Least No-Travel exposure: {b.no_travel_mi:.0f} mi vs {f.no_travel_mi:.0f} mi on {fastest.label}.",
+        "severe": f"Fewest Severe miles: {b.severe_plus_mi:.0f} mi vs {f.severe_plus_mi:.0f} mi on {fastest.label}.",
+        "high": f"Severe exposure ties, and it has fewer High-risk miles: {b.high_mi:.0f} mi vs "
+        f"{f.high_mi:.0f} mi on {fastest.label}.",
+        "avg": f"Severe and High exposure tie, and its average risk is clearly lower: {_fmt_avg(b.avg_risk)} vs "
+        f"{_fmt_avg(f.avg_risk)} on {fastest.label} (routes within 0.1 count as equal).",
+    }[lost_in[fastest.id]]
+    return best, f"{reason} {longer}"
+
+
+def _fastest_wins_sentence(best: Candidate, candidates: list[Candidate]) -> str:
+    s = best.summary
+    worst = Level(s.max_level).label.lower() if s.max_level is not None else "unknown"
+    if all(c.summary.severe_plus_mi == 0 and c.summary.high_mi == 0 for c in candidates):
+        return (
+            f"No route meets High or Severe weather (worst here is {worst}) and average risk is within 0.1 "
+            "of the best, so the fastest route wins."
+        )
+    return "No slower route has less Severe, High or average weather exposure, so the fastest route wins."
 
 
 def _fmt_duration(seconds: float) -> str:
@@ -128,13 +148,3 @@ def _fmt_duration(seconds: float) -> str:
 
 def _fmt_avg(value: float | None) -> str:
     return "unknown" if value is None else f"{value:.2f}"
-
-
-def _tie_sentence(s: Summary) -> str:
-    worst = Level(s.max_level).label.lower() if s.max_level is not None else "unknown"
-    if s.severe_plus_mi == 0 and s.high_mi == 0:
-        return (
-            f"No route meets High or Severe weather (worst is {worst}) and average risk is within 0.1, "
-            "so the shortest travel time wins."
-        )
-    return "Weather exposure is the same on every route to within half a mile, so the shortest travel time wins."

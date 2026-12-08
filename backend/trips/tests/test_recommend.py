@@ -55,7 +55,7 @@ def test_time_decides_when_risk_equal():
     a = _cand("A", [L, L], [0, 10], 6)
     b = _cand("B", [L, L], [0, 10], 5)
     best, why = recommend([a, b])
-    assert best.id == "B" and "shortest travel time" in why
+    assert best.id == "B" and "fastest route wins" in why
 
 
 def test_tiny_average_difference_does_not_override_time():
@@ -64,3 +64,23 @@ def test_tiny_average_difference_does_not_override_time():
     b = _cand("B", [L] * 51, list(range(0, 510, 10)), 7)
     best, _ = recommend([a, b])
     assert best.id == "A"
+
+
+def test_avg_tolerance_is_relative_to_best_not_bucketed():
+    # Regression: 0.12 vs 0.04 used to land in different 0.1 buckets and drop the fastest route,
+    # while the sentence claimed time had decided. 0.08 apart is within tolerance: fastest wins.
+    fast = _cand("A", [L] * 22 + [M] * 3, list(range(0, 250, 10)), 26)
+    slow = _cand("B", [L] * 24 + [M], list(range(0, 250, 10)), 30)
+    assert fast.summary.avg_risk - slow.summary.avg_risk < 0.1
+    best, why = recommend([fast, slow])
+    assert best.id == "A" and "fastest route wins" in why
+
+
+def test_rationale_explains_why_fastest_lost():
+    fast = _cand("A", [L, H, L], [0, 10, 20], 5)
+    mid = _cand("B", [L, M, L], [0, 10, 20], 6)
+    slow = _cand("C", [L, M, L], [0, 10, 20], 7)
+    best, why = recommend([fast, mid, slow])
+    assert best.id == "B"
+    assert "fewer High-risk miles" in why
+    assert "1 h longer than A" in why
