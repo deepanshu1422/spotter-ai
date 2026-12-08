@@ -1,15 +1,22 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-ink: #0f172a;
-  --color-brand: #0f3d4c;
-  --color-brand-soft: #e6f0f2;
-  --color-risk-0: #22c55e;
-  --color-risk-1: #eab308;
-  --color-risk-2: #f97316;
-  --color-risk-3: #dc2626;
-  --color-risk-4: #7e22ce;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+
+  --color-paper: #f7f6f2;
+  --color-ink: #1c1f23;
+  --color-muted: #6b6f76;
+  --color-line: #e3e1da;
+  --color-accent: #1d3a5f;
+  --color-signal: #d9622b;
+
+  --color-risk-0: #4a9d5b;
+  --color-risk-1: #d4a017;
+  --color-risk-2: #e07020;
+  --color-risk-3: #c0392b;
+  --color-risk-4: #5b2a86;
+  --color-risk-none: #a3a7ad;
 }
 
 html,
@@ -20,18 +27,82 @@ body,
 
 body {
   margin: 0;
-  background: #f8fafc;
+  background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
 
-.maplibregl-popup-content {
-  border-radius: 10px;
-  padding: 10px 12px;
-  box-shadow: 0 8px 24px rgb(15 23 42 / 0.18);
+@layer components {
+/* Small caps section labels, like the headings on a dispatch sheet. */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
 }
 
+.field {
+  width: 100%;
+  border: 1px solid var(--color-line);
+  background: #fff;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 120ms;
+}
+.field:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgb(29 58 95 / 0.12);
+}
+}
+
+.maplibregl-popup-content {
+  border-radius: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  box-shadow: 0 6px 20px rgb(28 31 35 / 0.14);
+  font-family: var(--font-sans);
+}
+.maplibregl-ctrl-group {
+  border-radius: 6px !important;
+  box-shadow: 0 1px 4px rgb(28 31 35 / 0.18) !important;
+}
+
+/* Timeline slider: thin track, square thumb. */
 input[type="range"].timeline {
-  accent-color: var(--color-brand);
+  -webkit-appearance: none;
+  appearance: none;
+  height: 22px;
+  background: transparent;
+}
+input[type="range"].timeline::-webkit-slider-runnable-track {
+  height: 3px;
+  background: var(--color-line);
+  border-radius: 2px;
+}
+input[type="range"].timeline::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border-radius: 3px;
+  background: var(--color-accent);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  cursor: grab;
+}
+input[type="range"].timeline::-moz-range-track {
+  height: 3px;
+  background: var(--color-line);
+}
+input[type="range"].timeline::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--color-accent);
+  border: 2px solid #fff;
 }

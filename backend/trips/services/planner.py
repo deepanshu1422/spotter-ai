@@ -160,12 +160,13 @@ def _serialize(e: EvaluatedRoute, departure: datetime, load_lb: float) -> dict:
         "stops": [
             {
                 "kind": stop.kind,
+                "mile": mile,
                 "lon": pt[0],
                 "lat": pt[1],
                 "start": (departure + timedelta(seconds=stop.start_offset_s)).isoformat(),
                 "duration_s": stop.duration_s,
             }
-            for stop, pt in stop_locations(e.route, e.stops)
+            for stop, pt, mile in stop_locations(e.route, e.stops)
         ],
         "checkpoints": checkpoints,
         "summary": {

@@ -6,6 +6,7 @@ import type { Checkpoint, Heatmap, LonLat, RouteOption, Stop, TripPlan } from ".
 import { fmtDuration, fmtTime } from "../lib/format";
 import { riskColor, riskLabel, RISK_COLORS, UNKNOWN_COLOR } from "../lib/risk";
 import { cumulativeMiles, truckAt } from "../lib/timeline";
+import { EndpointIcon } from "./PlaceInput";
 
 const MAP_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const US_VIEW = { longitude: -96, latitude: 39, zoom: 3.6 };
@@ -118,13 +119,14 @@ export function MapView(props: Props) {
           <RouteLines plan={plan} selectedId={selectedId} hoveredId={hoveredId} />
           {selected && <SelectedRoute route={selected} cumMiles={cumMiles} />}
           <Endpoints plan={plan} />
+          <RouteTags plan={plan} selectedId={selectedId} onSelect={props.onSelectRoute} />
         </>
       )}
 
       {truck && truck.status !== "not-departed" && truck.status !== "arrived" && (
         <Marker longitude={truck.position[0]} latitude={truck.position[1]} anchor="center">
           <div
-            className="grid size-7 place-items-center rounded-full border-2 border-white bg-brand text-white shadow-lg"
+            className="grid size-7 place-items-center rounded-md border-2 border-white bg-ink text-white shadow-lg"
             title={`Truck: mile ${Math.round(truck.mile)} (${truck.status})`}
           >
             <TruckIcon />
@@ -168,7 +170,7 @@ const RouteLines = memo(function RouteLines({
         filter={notSelected}
         layout={{ "line-join": "round", "line-cap": "round" }}
         paint={{
-          "line-color": ["case", ["==", ["get", "id"], hoveredId ?? ""], "#334155", "#64748b"],
+          "line-color": ["case", ["==", ["get", "id"], hoveredId ?? ""], "#1c1f23", "#4b5563"],
           "line-width": ["case", ["==", ["get", "id"], hoveredId ?? ""], 5, 3.5],
           "line-opacity": 0.7,
           "line-dasharray": [2, 1.5],
@@ -320,7 +322,7 @@ const HeatmapLayer = memo(function HeatmapLayer({
             ["linear"],
             score,
             0,
-            "#bbf7d0",
+            "#cfe6d3",
             0.9,
             RISK_COLORS[0],
             1,
@@ -364,15 +366,68 @@ const Endpoints = memo(function Endpoints({ plan }: { plan: TripPlan }) {
   const g = plan.routes[0].geometry;
   return (
     <>
-      <Marker longitude={g[0][0]} latitude={g[0][1]} anchor="bottom">
-        <Pin letter="A" className="bg-brand" />
+      <Marker longitude={g[0][0]} latitude={g[0][1]} anchor="center">
+        <Pin kind="start" />
       </Marker>
-      <Marker longitude={g[g.length - 1][0]} latitude={g[g.length - 1][1]} anchor="bottom">
-        <Pin letter="B" className="bg-orange-500" />
+      <Marker longitude={g[g.length - 1][0]} latitude={g[g.length - 1][1]} anchor="center">
+        <Pin kind="end" />
       </Marker>
     </>
   );
 });
+
+/** Letter tag on each route, placed where the routes are furthest apart so they never stack. */
+const RouteTags = memo(function RouteTags({
+  plan,
+  selectedId,
+  onSelect,
+}: {
+  plan: TripPlan;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const spots = useMemo(() => tagPositions(plan.routes), [plan]);
+  return (
+    <>
+      {plan.routes.map((r, i) => (
+        <Marker key={r.id} longitude={spots[i][0]} latitude={spots[i][1]} anchor="center">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(r.id);
+            }}
+            className={`rounded-[4px] px-1.5 py-0.5 font-mono text-[11px] font-medium shadow-sm ring-1 ${
+              r.id === selectedId ? "bg-accent text-white ring-white" : "bg-white text-ink ring-line hover:ring-ink"
+            }`}
+          >
+            {r.label.slice(-1)}
+            {r.id === plan.recommended_id ? " ✓" : ""}
+          </button>
+        </Marker>
+      ))}
+    </>
+  );
+});
+
+function tagPositions(routes: RouteOption[]): LonLat[] {
+  // For each route, pick the vertex (between 25% and 75% of the way) farthest from the other routes.
+  return routes.map((route, i) => {
+    const others = routes.filter((_, k) => k !== i).flatMap((r) => r.geometry.filter((_, v) => v % 8 === 0));
+    const g = route.geometry;
+    let best = g[Math.floor(g.length / 2)];
+    let bestD = -1;
+    for (let v = Math.floor(g.length * 0.25); v < g.length * 0.75; v += 6) {
+      let d = Infinity;
+      for (const o of others) d = Math.min(d, (o[0] - g[v][0]) ** 2 + (o[1] - g[v][1]) ** 2);
+      if (d > bestD) {
+        bestD = d;
+        best = g[v];
+      }
+    }
+    return best;
+  });
+}
 
 // ------------------------------------------------------------------ popup
 
@@ -385,7 +440,7 @@ function MapPopup({ popup, onClose, hourLabel }: { popup: PopupState; onClose: (
       {popup.kind === "stop" && (
         <div className="text-xs">
           <div className="font-semibold">{popup.stop.kind === "rest" ? "10-hour rest (HOS)" : "30-minute break (HOS)"}</div>
-          <div className="text-slate-600">
+          <div className="text-muted">
             {fmtTime(popup.stop.start)} · {fmtDuration(popup.stop.duration_s)}
           </div>
         </div>
@@ -408,7 +463,7 @@ function CheckpointDetails({ cp }: { cp: Checkpoint }) {
     <div className="space-y-1 text-xs">
       <div className="flex items-center justify-between gap-3">
         <span className="font-semibold">Mile {Math.round(cp.mile)}</span>
-        <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: riskColor(cp.level) }}>
+        <span className="rounded-[3px] px-1.5 py-0.5 text-[11px] font-semibold text-white" style={{ background: riskColor(cp.level) }}>
           {riskLabel(cp.level)}
         </span>
       </div>
@@ -417,7 +472,7 @@ function CheckpointDetails({ cp }: { cp: Checkpoint }) {
       <Row label="Rain" value={fmt(cp.rain_in_hr, 2, "in/hr")} />
       <Row label="Snow" value={fmt(cp.snow_in_hr, 2, "in/hr")} />
       {cp.reasons.length > 0 && (
-        <ul className="mt-1 list-disc pl-4 text-slate-600">
+        <ul className="mt-1 list-disc pl-4 text-muted">
           {cp.reasons.map((r) => (
             <li key={r}>{r}</li>
           ))}
@@ -430,8 +485,8 @@ function CheckpointDetails({ cp }: { cp: Checkpoint }) {
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4">
-      <span className="text-slate-500">{label}</span>
-      <span className="font-medium tabular-nums">{value}</span>
+      <span className="text-muted">{label}</span>
+      <span className="font-mono text-[11.5px] tabular-nums">{value}</span>
     </div>
   );
 }
@@ -501,10 +556,10 @@ function nearestCell(map: MapRef, heatmap: Heatmap, x: number, y: number, hour: 
   };
 }
 
-function Pin({ letter, className }: { letter: string; className: string }) {
+function Pin({ kind }: { kind: "start" | "end" }) {
   return (
-    <div className={`grid size-7 place-items-center rounded-full border-2 border-white text-xs font-bold text-white shadow-md ${className}`}>
-      {letter}
+    <div className="rounded-[4px] bg-white p-[3px] shadow-md">
+      <EndpointIcon kind={kind} size={14} />
     </div>
   );
 }

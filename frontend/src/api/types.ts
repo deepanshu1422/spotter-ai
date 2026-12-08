@@ -26,6 +26,7 @@ export interface Checkpoint {
 
 export interface Stop {
   kind: "break" | "rest";
+  mile: number;
   lon: number;
   lat: number;
   start: string;

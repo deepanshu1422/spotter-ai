@@ -27,40 +27,49 @@ interface Props {
 
 export function TimelineControls(p: Props) {
   usePlayback(p.playing, p.hour, p.onHour, () => p.onPlaying(false));
-  const at = new Date(new Date(p.departure).getTime() + p.hour * 3600_000);
+  const dep = new Date(p.departure).getTime();
+  const at = new Date(dep + p.hour * 3600_000);
+  // Day boundaries inside the 48 h window, as slider positions.
+  const midnights: { h: number; label: string }[] = [];
+  const first = new Date(dep);
+  first.setHours(24, 0, 0, 0);
+  for (let t = first.getTime(); t < dep + MAX_HOUR * 3600_000; t += 86_400_000) {
+    const h = (t - dep) / 3600_000;
+    if (h > 4 && h < MAX_HOUR - 4) midnights.push({ h, label: new Date(t).toLocaleDateString(undefined, { weekday: "short" }) });
+  }
 
   return (
-    <div className="pointer-events-auto rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-xl backdrop-blur">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+    <div className="pointer-events-auto rounded-lg border border-line bg-white/95 px-3 pt-2.5 pb-1.5 shadow-[0_8px_30px_rgb(28_31_35/0.16)] backdrop-blur">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => {
               if (!p.playing && p.hour >= MAX_HOUR) p.onHour(0);
               p.onPlaying(!p.playing);
             }}
-            className="grid size-8 place-items-center rounded-full bg-brand text-white shadow hover:bg-brand/90"
+            className="grid size-8 place-items-center rounded-md bg-ink text-white hover:bg-black"
             aria-label={p.playing ? "Pause" : "Play forecast"}
           >
             {p.playing ? (
-              <svg viewBox="0 0 24 24" className="size-4" fill="currentColor">
+              <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor">
                 <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
               </svg>
             ) : (
-              <svg viewBox="0 0 24 24" className="size-4" fill="currentColor">
+              <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor">
                 <path d="M7 4l13 8-13 8z" />
               </svg>
             )}
           </button>
           <div className="leading-tight">
-            <div className="text-sm font-semibold tabular-nums">
-              +{p.hour.toFixed(p.hour % 1 ? 1 : 0)} h · {fmtTime(at)}
+            <div className="font-mono text-[13px] font-medium tabular-nums">
+              {fmtTime(at)} <span className="text-muted">· T+{p.hour.toFixed(1).replace(/\.0$/, "")}h</span>
             </div>
-            <div className="text-[11px] text-slate-500">{p.truckNote ?? "Forecast hours after departure"}</div>
+            <div className="text-[11px] text-muted">{p.truckNote ?? "Hours after departure"}</div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 p-0.5" role="radiogroup" aria-label="Heatmap layer">
+        <div className="flex items-center gap-2.5">
+          <div className="inline-flex overflow-hidden rounded-md border border-line" role="radiogroup" aria-label="Weather layer">
             {METRICS.map((m) => (
               <button
                 key={m.id}
@@ -69,39 +78,47 @@ export function TimelineControls(p: Props) {
                 aria-checked={p.metric === m.id}
                 disabled={!p.showHeatmap}
                 onClick={() => p.onMetric(m.id)}
-                className={`rounded-md px-2 py-0.5 text-xs transition-colors disabled:opacity-40 ${
-                  p.metric === m.id ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                className={`border-l border-line px-2 py-1 text-xs first:border-l-0 disabled:opacity-40 ${
+                  p.metric === m.id ? "bg-ink text-white" : "text-ink hover:bg-paper"
                 }`}
               >
                 {m.label}
               </button>
             ))}
           </div>
-          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
-            <input type="checkbox" className="accent-brand" checked={p.showHeatmap} onChange={(e) => p.onShowHeatmap(e.target.checked)} />
-            Heatmap
-            {p.heatmapStatus === "loading" && <span className="size-3 animate-spin rounded-full border-2 border-slate-300 border-t-brand" />}
-            {p.heatmapStatus === "error" && <span className="text-red-600">failed</span>}
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted">
+            <input type="checkbox" className="accent-accent" checked={p.showHeatmap} onChange={(e) => p.onShowHeatmap(e.target.checked)} />
+            Weather layer
+            {p.heatmapStatus === "loading" && <span className="size-3 animate-spin rounded-full border-2 border-line border-t-accent" />}
+            {p.heatmapStatus === "error" && <span className="text-risk-3">unavailable</span>}
           </label>
         </div>
       </div>
-      <input
-        type="range"
-        className="timeline mt-2 w-full"
-        min={0}
-        max={MAX_HOUR}
-        step={0.1}
-        value={p.hour}
-        onChange={(e) => {
-          p.onPlaying(false);
-          p.onHour(Number(e.target.value));
-        }}
-        aria-label="Forecast hour"
-      />
-      <div className="flex justify-between text-[10px] text-slate-400 tabular-nums">
-        {[0, 12, 24, 36, 48].map((h) => (
-          <span key={h}>+{h}h</span>
-        ))}
+      <div className="relative mt-1">
+        <input
+          type="range"
+          className="timeline relative z-10 w-full"
+          min={0}
+          max={MAX_HOUR}
+          step={0.1}
+          value={p.hour}
+          onChange={(e) => {
+            p.onPlaying(false);
+            p.onHour(Number(e.target.value));
+          }}
+          aria-label="Forecast hour"
+          aria-valuetext={fmtTime(at)}
+        />
+        <div className="relative h-4 font-mono text-[10px] text-muted">
+          {midnights.map((m) => (
+            <span key={m.h} className="absolute -translate-x-1/2" style={{ left: `${(m.h / MAX_HOUR) * 100}%` }}>
+              <span className="absolute -top-[13px] left-1/2 h-1.5 w-px bg-muted/50" />
+              {m.label}
+            </span>
+          ))}
+          <span className="absolute right-0">+48h</span>
+          <span className="absolute left-0">depart</span>
+        </div>
       </div>
     </div>
   );

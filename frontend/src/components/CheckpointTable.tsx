@@ -12,41 +12,42 @@ const num = (v: number | null, digits = 0) => (v == null ? "–" : v.toFixed(dig
 
 export function CheckpointTable({ checkpoints, activeIndex, onPick }: Props) {
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <table className="w-full text-xs">
-        <thead className="sticky top-0 bg-slate-50 text-left text-[11px] text-slate-500">
-          <tr>
-            <th className="px-2 py-1.5 font-medium">Mile</th>
-            <th className="px-2 py-1.5 font-medium">ETA</th>
-            <th className="px-2 py-1.5 text-right font-medium">Wind</th>
-            <th className="px-2 py-1.5 text-right font-medium">Rain</th>
-            <th className="px-2 py-1.5 text-right font-medium">Snow</th>
-            <th className="px-2 py-1.5 font-medium">Risk</th>
-          </tr>
-        </thead>
-        <tbody>
-          {checkpoints.map((cp) => (
+    <table className="w-full font-mono text-[12px] tabular-nums">
+      <thead className="text-left text-[10.5px] tracking-wide text-muted uppercase">
+        <tr className="border-b border-line">
+          <th className="py-1.5 pr-2 pl-4 font-normal">mi</th>
+          <th className="py-1.5 pr-2 font-normal">eta</th>
+          <th className="py-1.5 pr-2 text-right font-normal">wind</th>
+          <th className="py-1.5 pr-2 text-right font-normal">rain</th>
+          <th className="py-1.5 pr-2 text-right font-normal">snow</th>
+          <th className="py-1.5 pr-4 font-normal">risk</th>
+        </tr>
+      </thead>
+      <tbody>
+        {checkpoints.map((cp) => {
+          const active = activeIndex === cp.index;
+          return (
             <tr
               key={cp.index}
               onClick={() => onPick(cp)}
-              className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${activeIndex === cp.index ? "bg-brand-soft" : ""}`}
+              className={`cursor-pointer border-b border-line/70 ${active ? "bg-white" : "hover:bg-white/70"}`}
+              style={{ boxShadow: `inset 3px 0 0 ${riskColor(cp.level)}` }}
             >
-              <td className="px-2 py-1.5 tabular-nums">{Math.round(cp.mile)}</td>
-              <td className="px-2 py-1.5 whitespace-nowrap">{fmtTime(cp.eta)}</td>
-              <td className="px-2 py-1.5 text-right tabular-nums">{num(cp.wind_mph)}</td>
-              <td className="px-2 py-1.5 text-right tabular-nums">{num(cp.rain_in_hr, 2)}</td>
-              <td className="px-2 py-1.5 text-right tabular-nums">{num(cp.snow_in_hr, 2)}</td>
-              <td className="px-2 py-1.5">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-full" style={{ background: riskColor(cp.level) }} />
-                  {riskLabel(cp.level)}
-                </span>
+              <td className="py-1.5 pr-2 pl-4">{Math.round(cp.mile)}</td>
+              <td className="py-1.5 pr-2 whitespace-nowrap">{fmtTime(cp.eta)}</td>
+              <td className="py-1.5 pr-2 text-right">{num(cp.wind_mph)}</td>
+              <td className="py-1.5 pr-2 text-right">{num(cp.rain_in_hr, 2)}</td>
+              <td className="py-1.5 pr-2 text-right">{num(cp.snow_in_hr, 2)}</td>
+              <td className="py-1.5 pr-4 font-sans whitespace-nowrap" style={{ color: cp.level != null && cp.level > 0 ? riskColor(cp.level) : undefined }}>
+                {riskLabel(cp.level)}
               </td>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="border-t border-slate-100 px-2 py-1.5 text-[11px] text-slate-400">Wind mph · rain and snow in/hr at the truck's ETA</p>
-    </div>
+          );
+        })}
+      </tbody>
+      <caption className="caption-bottom px-4 pt-2 text-left font-sans text-[11px] text-muted">
+        Wind in mph, rain and snow in in/hr, at the time the truck reaches each point. Click a row to find it on the map.
+      </caption>
+    </table>
   );
 }

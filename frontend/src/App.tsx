@@ -5,10 +5,10 @@ import type { Checkpoint, TripPlan } from "./api/types";
 import { CheckpointTable } from "./components/CheckpointTable";
 import { Legend } from "./components/Legend";
 import { type HeatMetric, MapView } from "./components/MapView";
-import { RouteCards } from "./components/RouteCards";
+import { RouteList } from "./components/RouteList";
 import { TimelineControls } from "./components/TimelineControls";
 import { type FormState, initialForm, toRequest, TripForm } from "./components/TripForm";
-import { toLocalInput } from "./lib/format";
+import { fmtTime, toLocalInput } from "./lib/format";
 import { cumulativeMiles, truckAt } from "./lib/timeline";
 
 export default function App() {
@@ -48,91 +48,87 @@ export default function App() {
   const truck = selected ? truckAt(selected, hour * 3600, cum) : null;
   const truckNote = truck && selected ? describeTruck(truck.status, truck.mile, selected.label) : null;
 
+  const recommended = plan?.routes.find((r) => r.id === plan.recommended_id);
+  const delay = plan?.delay_suggestion;
+
   return (
     <div className="flex h-full flex-col lg:flex-row">
-      <aside className="z-10 flex max-h-[55vh] w-full shrink-0 flex-col border-slate-200 bg-slate-50 lg:max-h-none lg:w-[420px] lg:border-r">
-        <header className="flex items-center gap-2.5 border-b border-slate-200 bg-brand px-4 py-3 text-white">
-          <svg viewBox="0 0 32 32" className="size-7" aria-hidden>
-            <rect width="32" height="32" rx="7" fill="#ffffff22" />
-            <path d="M6 20h14V11H6zM20 14h4l3 3v3h-7z" fill="#fff" />
-            <circle cx="10" cy="22" r="2.4" fill="#f97316" />
-            <circle cx="23" cy="22" r="2.4" fill="#f97316" />
-          </svg>
-          <div>
-            <h1 className="text-[15px] leading-tight font-semibold">Weather-Aware Truck Routing</h1>
-            <p className="text-[11px] text-white/70">Safest route by weather, load and travel time</p>
+      <aside className="z-10 flex max-h-[58vh] w-full shrink-0 flex-col border-line bg-paper lg:max-h-none lg:w-[400px] lg:border-r">
+        <header className="flex items-baseline justify-between border-b border-line px-4 pt-3.5 pb-3">
+          <div className="flex items-center gap-2">
+            <Mark />
+            <span className="text-[17px] font-semibold tracking-tight">Stormline</span>
           </div>
+          <span className="text-[11px] text-muted">truck route weather</span>
         </header>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">
-          <TripForm
-            form={form}
-            onChange={(next) => {
-              setForm(next);
-              // Re-sample instantly when only the interval changes on an existing plan.
-              if (plan && next.interval !== form.interval) submit(next);
-            }}
-            onSubmit={submit}
-            loading={planMutation.isPending}
-          />
+        <div className="flex-1 overflow-y-auto">
+          <Section n="01" title="Trip">
+            <TripForm
+              form={form}
+              onChange={(next) => {
+                setForm(next);
+                // Re-sample right away when only the spacing changes on an existing plan (forecasts are cached).
+                if (plan && next.interval !== form.interval) submit(next);
+              }}
+              onSubmit={submit}
+              loading={planMutation.isPending}
+            />
+            {planMutation.isError && (
+              <p className="mt-3 border-l-2 border-risk-3 pl-2 text-sm text-risk-3">{planMutation.error.message}</p>
+            )}
+          </Section>
 
-          {planMutation.isError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{planMutation.error.message}</div>
-          )}
+          {planMutation.isPending && !plan && <Placeholder />}
 
-          {planMutation.isPending && !plan && <Skeleton />}
+          {plan && recommended && (
+            <div className={`transition-opacity ${planMutation.isPending ? "opacity-40" : ""}`}>
+              <Section n="02" title="Recommendation">
+                <p className="text-[19px] leading-snug font-semibold tracking-tight">
+                  Take {recommended.label}
+                  <span className="font-normal text-muted">, arriving {fmtTime(recommended.arrival)}.</span>
+                </p>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-ink/85">{plan.rationale}</p>
+                {delay && (
+                  <div className="mt-3 border-l-2 border-risk-1 pl-2.5 text-[13px] leading-relaxed">
+                    <span className="font-medium">Worth waiting?</span> {delay.message}
+                    {delay.delay_hours != null && (
+                      <button
+                        type="button"
+                        className="ml-1 font-medium text-accent underline underline-offset-2"
+                        onClick={() => {
+                          const later = new Date(new Date(plan.departure).getTime() + delay.delay_hours! * 3600_000);
+                          const next = { ...form, departureLocal: toLocalInput(later) };
+                          setForm(next);
+                          submit(next);
+                        }}
+                      >
+                        Re-plan +{delay.delay_hours} h
+                      </button>
+                    )}
+                  </div>
+                )}
+              </Section>
 
-          {plan && (
-            <section className={`space-y-3 transition-opacity ${planMutation.isPending ? "opacity-50" : ""}`}>
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-                <div className="mb-0.5 text-xs font-semibold tracking-wide text-emerald-700 uppercase">Why this route</div>
-                {plan.rationale}
-              </div>
-
-              {plan.delay_suggestion && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                  <div className="mb-0.5 text-xs font-semibold tracking-wide text-amber-700 uppercase">Consider waiting</div>
-                  {plan.delay_suggestion.message}
-                  {plan.delay_suggestion.delay_hours != null && (
-                    <button
-                      type="button"
-                      className="mt-2 block rounded-md bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-700"
-                      onClick={() => {
-                        const later = new Date(new Date(plan.departure).getTime() + plan.delay_suggestion!.delay_hours! * 3600_000);
-                        const next = { ...form, departureLocal: toLocalInput(later) };
-                        setForm(next);
-                        submit(next);
-                      }}
-                    >
-                      Re-plan departing {plan.delay_suggestion.delay_hours} h later
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Route options</h2>
-                <Legend />
-              </div>
-              <RouteCards plan={plan} selectedId={selectedId ?? ""} hoveredId={hoveredId} onSelect={setSelectedId} onHover={setHoveredId} />
+              <Section n="03" title="Routes" aside={<Legend compact />} flush>
+                <RouteList plan={plan} selectedId={selectedId ?? ""} hoveredId={hoveredId} onSelect={setSelectedId} onHover={setHoveredId} />
+              </Section>
 
               {selected && (
-                <div>
-                  <h2 className="mb-1.5 text-sm font-semibold">
-                    {selected.label} checkpoints <span className="font-normal text-slate-500">(every {plan.interval_mi} mi)</span>
-                  </h2>
+                <Section n="04" title={`${selected.label} · every ${plan.interval_mi} mi`} flush>
                   <CheckpointTable checkpoints={selected.checkpoints} activeIndex={focusCp?.index ?? null} onPick={setFocusCp} />
-                </div>
+                </Section>
               )}
-              <p className="text-[11px] text-slate-400">
-                Routing: {plan.provider === "osrm-car" ? "OSRM (car profile fallback)" : "OpenRouteService HGV"} · Weather: Open-Meteo
+              <p className="px-4 pt-2 pb-5 text-[11px] text-muted">
+                Routes: {plan.provider === "osrm-car" ? "OSRM (car profile; add an ORS key for truck routing)" : "OpenRouteService, heavy-goods profile"}.
+                Forecasts: Open-Meteo.
               </p>
-            </section>
+            </div>
           )}
         </div>
       </aside>
 
-      <main className="relative min-h-[45vh] flex-1">
+      <main className="relative min-h-[42vh] flex-1">
         <MapView
           plan={plan ?? null}
           heatmap={heatmapQuery.data ?? null}
@@ -162,12 +158,51 @@ export default function App() {
             />
           </div>
         ) : (
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 mx-auto max-w-md rounded-xl bg-white/95 p-3 text-center text-sm text-slate-600 shadow-lg">
-            Enter a trip to compare three truck routes by weather risk at the truck's arrival time.
+          <div className="pointer-events-none absolute top-4 left-4 max-w-xs rounded-md border border-line bg-white/95 px-3 py-2.5 text-[13px] leading-relaxed shadow-sm">
+            Three truck routes, each checked against the forecast for the hour the truck gets there.
           </div>
         )}
       </main>
     </div>
+  );
+}
+
+function Section({
+  n,
+  title,
+  aside,
+  flush = false,
+  children,
+}: {
+  n: string;
+  title: string;
+  aside?: React.ReactNode;
+  flush?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="border-b border-line py-3.5 last:border-b-0">
+      <div className="mb-2.5 flex items-center justify-between gap-2 px-4">
+        <h2 className="eyebrow">
+          <span className="mr-1.5 text-ink/40">{n}</span>
+          {title}
+        </h2>
+        {aside}
+      </div>
+      <div className={flush ? "" : "px-4"}>{children}</div>
+    </section>
+  );
+}
+
+function Mark() {
+  // Three lanes, one interrupted: a road with weather on it.
+  return (
+    <svg viewBox="0 0 20 20" className="size-[18px]" aria-hidden>
+      <rect x="1" y="3" width="18" height="2.6" rx="1" fill="#1d3a5f" />
+      <rect x="1" y="8.7" width="7" height="2.6" rx="1" fill="#1d3a5f" />
+      <rect x="11" y="8.7" width="8" height="2.6" rx="1" fill="#d9622b" />
+      <rect x="1" y="14.4" width="18" height="2.6" rx="1" fill="#1d3a5f" />
+    </svg>
   );
 }
 
@@ -186,11 +221,14 @@ function describeTruck(status: string, mile: number, label: string): string {
   }
 }
 
-function Skeleton() {
+function Placeholder() {
   return (
-    <div className="space-y-2">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-28 animate-pulse rounded-xl bg-slate-200/70" />
+    <div className="space-y-3 px-4 py-4" aria-busy>
+      {[0.9, 0.7, 0.8].map((w, i) => (
+        <div key={i} className="space-y-1.5">
+          <div className="h-3 animate-pulse rounded-sm bg-line" style={{ width: `${w * 60}%` }} />
+          <div className="h-2 animate-pulse rounded-sm bg-line/70" />
+        </div>
       ))}
     </div>
   );

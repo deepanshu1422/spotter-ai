@@ -47,16 +47,12 @@ export function PlaceInput({ label, value, onChange, placeholder, marker }: Prop
 
   return (
     <div className="relative">
-      <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor={listId + "-input"}>
+      <label className="eyebrow mb-1 block" htmlFor={listId + "-input"}>
         {label}
       </label>
       <div className="relative">
-        <span
-          className={`pointer-events-none absolute top-1/2 left-2.5 grid size-5 -translate-y-1/2 place-items-center rounded-full text-[11px] font-bold text-white ${
-            marker === "A" ? "bg-brand" : "bg-orange-500"
-          }`}
-        >
-          {marker}
+        <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2">
+          <EndpointIcon kind={marker === "A" ? "start" : "end"} />
         </span>
         <input
           id={listId + "-input"}
@@ -64,7 +60,7 @@ export function PlaceInput({ label, value, onChange, placeholder, marker }: Prop
           aria-expanded={open && results.length > 0}
           aria-controls={listId}
           autoComplete="off"
-          className="w-full rounded-lg border border-slate-200 bg-white py-2 pr-8 pl-10 text-sm shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+          className="field pr-8 pl-8"
           placeholder={placeholder}
           value={text}
           onChange={(e) => {
@@ -92,21 +88,21 @@ export function PlaceInput({ label, value, onChange, placeholder, marker }: Prop
           }}
         />
         {isFetching && (
-          <span className="absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-slate-300 border-t-brand" />
+          <span className="absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-line border-t-accent" />
         )}
       </div>
       {open && results.length > 0 && (
         <ul
           id={listId}
           role="listbox"
-          className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg"
+          className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-md border border-line bg-white py-1 text-sm shadow-lg"
         >
           {results.map((place, i) => (
             <li
               key={`${place.label}-${place.lat}-${place.lon}`}
               role="option"
               aria-selected={i === active}
-              className={`cursor-pointer px-3 py-2 ${i === active ? "bg-brand-soft" : ""}`}
+              className={`cursor-pointer px-3 py-2 ${i === active ? "bg-paper" : ""}`}
               onMouseDown={(e) => {
                 e.preventDefault();
                 choose(place);
@@ -119,5 +115,13 @@ export function PlaceInput({ label, value, onChange, placeholder, marker }: Prop
         </ul>
       )}
     </div>
+  );
+}
+
+export function EndpointIcon({ kind, size = 12 }: { kind: "start" | "end"; size?: number }) {
+  return kind === "start" ? (
+    <span className="block rounded-full border-[3px] border-accent bg-white" style={{ width: size, height: size }} />
+  ) : (
+    <span className="block rounded-[2px] bg-signal" style={{ width: size, height: size }} />
   );
 }

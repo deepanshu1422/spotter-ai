@@ -148,6 +148,15 @@ def _rounded(pt: LonLat) -> LonLat:
     return (round(pt[0], 5), round(pt[1], 5))
 
 
-def stop_locations(route: Route, stops: list[Stop]) -> list[tuple[Stop, LonLat]]:
+def stop_locations(route: Route, stops: list[Stop]) -> list[tuple[Stop, LonLat, float]]:
+    """Each stop with its position and its distance from the origin in miles."""
     scale = _time_scale(route)
-    return [(stop, _rounded(drive_time_point(route, stop.drive_s / scale))) for stop in stops]
+    out = []
+    for stop in stops:
+        raw = stop.drive_s / scale
+        i = min(max(1, bisect.bisect_left(route.vertex_time_s, raw)), len(route.coords) - 1)
+        span = route.vertex_time_s[i] - route.vertex_time_s[i - 1]
+        t = (raw - route.vertex_time_s[i - 1]) / span if span > 0 else 0.0
+        mile = lerp(route.vertex_mi[i - 1], route.vertex_mi[i], min(1.0, max(0.0, t)))
+        out.append((stop, _rounded(drive_time_point(route, raw)), round(mile, 1)))
+    return out

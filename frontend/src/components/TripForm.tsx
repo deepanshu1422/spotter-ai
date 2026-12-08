@@ -87,44 +87,41 @@ export function TripForm({ form, onChange, onSubmit, loading }: Props) {
         if (typeof req !== "string") onSubmit(form);
       }}
     >
-      <PlaceInput label="Origin" marker="A" value={form.origin} onChange={(p) => set("origin", p)} placeholder="City or address" />
-      <PlaceInput
-        label="Destination"
-        marker="B"
-        value={form.destination}
-        onChange={(p) => set("destination", p)}
-        placeholder="City or address"
-      />
-      <div className="flex flex-wrap gap-1.5">
-        {EXAMPLES.map((ex) => (
-          <button
-            key={ex.label}
-            type="button"
-            className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600 hover:border-brand hover:text-brand"
-            onClick={() => onChange({ ...form, origin: ex.origin, destination: ex.destination })}
-          >
-            {ex.label}
-          </button>
+      <PlaceInput label="From" marker="A" value={form.origin} onChange={(p) => set("origin", p)} placeholder="City or address" />
+      <PlaceInput label="To" marker="B" value={form.destination} onChange={(p) => set("destination", p)} placeholder="City or address" />
+      <p className="text-xs leading-relaxed text-muted">
+        Try{" "}
+        {EXAMPLES.map((ex, i) => (
+          <span key={ex.label}>
+            <button
+              type="button"
+              className="text-ink underline decoration-line underline-offset-2 hover:decoration-accent"
+              onClick={() => onChange({ ...form, origin: ex.origin, destination: ex.destination })}
+            >
+              {ex.label}
+            </button>
+            {i < EXAMPLES.length - 1 ? ", " : ""}
+          </span>
         ))}
-      </div>
+      </p>
 
-      <div className="grid grid-cols-[1fr_8.5rem] gap-2">
+      <div className="grid grid-cols-[1fr_7.5rem] gap-2">
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor="departure">
-            Departure ({localTz})
+          <label className="eyebrow mb-1 block" htmlFor="departure">
+            Depart · {localTz}
           </label>
           <input
             id="departure"
             type="datetime-local"
-            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+            className="field font-mono text-[13px]"
             value={form.departureLocal}
             onChange={(e) => set("departureLocal", e.target.value)}
             required
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor="load">
-            Load (lb)
+          <label className="eyebrow mb-1 block" htmlFor="load">
+            Load · lb
           </label>
           <input
             id="load"
@@ -133,7 +130,7 @@ export function TripForm({ form, onChange, onSubmit, loading }: Props) {
             min={0}
             max={200000}
             step={500}
-            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+            className="field font-mono text-[13px]"
             value={form.loadLb}
             onChange={(e) => set("loadLb", e.target.value)}
             required
@@ -141,18 +138,18 @@ export function TripForm({ form, onChange, onSubmit, loading }: Props) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-end justify-between gap-3">
         <div>
-          <span className="mb-1 block text-xs font-medium text-slate-500">Weather every</span>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm" role="radiogroup">
+          <span className="eyebrow mb-1 block">Check weather every</span>
+          <div className="inline-flex overflow-hidden rounded-md border border-line bg-white" role="radiogroup" aria-label="Checkpoint spacing">
             {INTERVALS.map((mi) => (
               <button
                 key={mi}
                 type="button"
                 role="radio"
                 aria-checked={form.interval === mi}
-                className={`rounded-md px-3 py-1 text-sm transition-colors ${
-                  form.interval === mi ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-100"
+                className={`border-l border-line px-3 py-1.5 font-mono text-[13px] first:border-l-0 ${
+                  form.interval === mi ? "bg-ink text-white" : "text-ink hover:bg-paper"
                 }`}
                 onClick={() => set("interval", mi)}
               >
@@ -161,21 +158,24 @@ export function TripForm({ form, onChange, onSubmit, loading }: Props) {
             ))}
           </div>
         </div>
-        <label className="mt-4 flex cursor-pointer items-center gap-2 text-xs text-slate-600" title="30-min break after 8 h driving, 10-h reset after 11 h">
-          <input type="checkbox" className="accent-brand" checked={form.hos} onChange={(e) => set("hos", e.target.checked)} />
-          Hours-of-service stops
+        <label
+          className="flex cursor-pointer items-center gap-1.5 pb-1.5 text-xs text-muted"
+          title="30-minute break after 8 h of driving, 10-hour reset after 11 h (FMCSA)"
+        >
+          <input type="checkbox" className="accent-accent" checked={form.hos} onChange={(e) => set("hos", e.target.checked)} />
+          Include HOS rest stops
         </label>
       </div>
 
-      {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="border-l-2 border-risk-3 pl-2 text-sm text-risk-3">{error}</p>}
 
       <button
         type="submit"
         disabled={loading}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand/90 disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2 rounded-md bg-accent py-2.5 text-sm font-semibold text-white transition hover:bg-[#16304f] disabled:opacity-70"
       >
-        {loading && <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
-        {loading ? "Checking routes and weather…" : "Find safest route"}
+        {loading && <span className="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+        {loading ? "Checking routes and forecasts…" : "Compare routes"}
       </button>
     </form>
   );
