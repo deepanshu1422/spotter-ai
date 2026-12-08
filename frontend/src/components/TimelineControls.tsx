@@ -39,7 +39,7 @@ export function TimelineControls(p: Props) {
   }
 
   return (
-    <div className="pointer-events-auto rounded-lg border border-line bg-white/95 px-3 pt-2.5 pb-1.5 shadow-[0_8px_30px_rgb(28_31_35/0.16)] backdrop-blur">
+    <div className="pointer-events-auto rounded-lg border border-line bg-white/95 px-2.5 pt-2 pb-1 sm:px-3 sm:pt-2.5 sm:pb-1.5 shadow-[0_8px_30px_rgb(28_31_35/0.16)] backdrop-blur">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex items-center gap-2.5">
           <button

@@ -60,7 +60,11 @@ export function MapView(props: Props) {
   // Fit the map to all routes whenever a new plan arrives.
   useEffect(() => {
     if (!plan || !mapRef.current) return;
-    mapRef.current.fitBounds(boundsOf(plan.routes.flatMap((r) => r.geometry)), { padding: 60, duration: 900 });
+    // Leave room at the bottom for the timeline panel that floats over the map.
+    mapRef.current.fitBounds(boundsOf(plan.routes.flatMap((r) => r.geometry)), {
+      padding: { top: 50, left: 40, right: 50, bottom: 170 },
+      duration: 900,
+    });
     setPopup(null);
   }, [plan]);
 
@@ -118,6 +122,7 @@ export function MapView(props: Props) {
       onMouseLeave={() => props.onHoverRoute(null)}
       onClick={onClick}
       dragRotate={false}
+      attributionControl={{ compact: true }}
     >
       <NavigationControl position="top-right" showCompass={false} />
 

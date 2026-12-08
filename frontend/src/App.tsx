@@ -71,9 +71,9 @@ export default function App() {
   const delay = plan?.delay_suggestion;
 
   return (
-    <div className="flex h-full flex-col lg:flex-row">
-      <aside className="z-10 flex max-h-[58vh] w-full shrink-0 flex-col border-line bg-paper lg:max-h-none lg:w-[400px] lg:border-r">
-        <header className="flex items-baseline justify-between border-b border-line px-4 pt-3.5 pb-3">
+    <div className="flex min-h-full flex-col lg:h-full lg:flex-row">
+      <aside className="z-10 flex w-full shrink-0 flex-col border-line bg-paper lg:w-[400px] lg:border-r">
+        <header className="hidden items-baseline justify-between border-b border-line px-4 pt-3.5 pb-3 lg:flex">
           <div className="flex items-center gap-2">
             <Mark />
             <span className="text-[17px] font-semibold tracking-tight">Stormline</span>
@@ -81,7 +81,7 @@ export default function App() {
           <span className="text-[11px] text-muted">truck route weather</span>
         </header>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 lg:overflow-y-auto">
           <Section n="01" title="Trip">
             <TripForm
               form={form}
@@ -139,15 +139,21 @@ export default function App() {
                 </Section>
               )}
               <p className="px-4 pt-2 pb-5 text-[11px] text-muted">
-                Routes: {plan.provider === "osrm-car" ? "OSRM (car profile; add an ORS key for truck routing)" : "OpenRouteService, heavy-goods profile"}.
-                Forecasts: Open-Meteo.
+                {providerNote(plan)} Forecasts: Open-Meteo.
               </p>
             </div>
           )}
         </div>
       </aside>
 
-      <main className="relative min-h-[42vh] flex-1">
+      <header className="order-first flex items-baseline justify-between border-b border-line bg-paper px-4 py-2.5 lg:hidden">
+        <div className="flex items-center gap-2">
+          <Mark />
+          <span className="text-[16px] font-semibold tracking-tight">Stormline</span>
+        </div>
+        <span className="text-[11px] text-muted">truck route weather</span>
+      </header>
+      <main className="relative order-first h-[62vh] shrink-0 lg:order-none lg:h-auto lg:flex-1">
         <MapView
           plan={plan ?? null}
           heatmap={heatmapQuery.data ?? null}
@@ -161,7 +167,7 @@ export default function App() {
           onHoverRoute={setHoveredId}
         />
         {plan ? (
-          <div className="pointer-events-none absolute inset-x-3 bottom-8 mx-auto max-w-2xl">
+          <div className="pointer-events-none absolute inset-x-2 bottom-8 mx-auto max-w-2xl sm:inset-x-3">
             <TimelineControls
               departure={plan.departure}
               hour={hour}
@@ -230,6 +236,13 @@ function Mark() {
       <rect x="1" y="14.4" width="18" height="2.6" rx="1" fill="#1d3a5f" />
     </svg>
   );
+}
+
+function providerNote(plan: TripPlan): string {
+  const fallback = plan.routes.filter((r) => r.provider.startsWith("osrm"));
+  if (fallback.length === 0) return "Routes: OpenRouteService heavy-goods profile (load weight applied).";
+  if (fallback.length === plan.routes.length) return "Routes: OSRM car profile (truck routing unavailable right now).";
+  return `Routes: OpenRouteService heavy-goods profile; ${fallback.map((r) => r.label).join(", ")} from OSRM (truck-routing quota reached).`;
 }
 
 function describeTruck(status: string, mile: number, label: string): string {

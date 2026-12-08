@@ -10,12 +10,14 @@ drops near-duplicates. The result is always up to three genuinely different corr
 """
 from __future__ import annotations
 
+import copy
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import httpx
 from django.conf import settings
+from django.core.cache import cache
 
 from .geo import METERS_PER_MILE, LonLat, cumulative_miles, haversine_mi, local_vector_mi, offset_point
 
@@ -29,13 +31,19 @@ TARGET_ROUTES = 3
 ORS_ALTERNATIVES_MAX_MI = 60  # ORS public API refuses alternative_routes beyond ~100 km.
 DUPLICATE_OVERLAP = 0.80  # Routes sharing more than this share of their cells are "the same".
 MAX_DETOUR_FACTOR = 1.6  # Ignore detours more than 60% slower than the fastest route.
-DETOUR_OFFSETS = (0.18, -0.18, 0.32, -0.32)  # Sideways offset as a fraction of trip length.
+DETOUR_OFFSETS = (0.18, -0.18, 0.32, -0.32, 0.25, -0.25)  # Sideways offset as a fraction of trip length.
+MAX_BACKTRACK = 0.012  # Drop detours that double back on themselves (a spur into the waypoint and out).
 LB_PER_TONNE = 2204.62
 ORS_SNAP_RADIUS_M = 10_000
-DETOUR_PARALLEL = 2  # the public routing servers throttle bursts; 2 at a time is reliable
+DETOUR_PARALLEL = 2  # the public OSRM demo drops bursts; 2 at a time is reliable
+DETOUR_PARALLEL_ORS = 3  # ORS allows 40 requests/min on the free key
 
 
 class RoutingError(Exception):
+    pass
+
+
+class RoutingRateLimited(RoutingError):
     pass
 
 
@@ -80,6 +88,8 @@ def _ors_routes(waypoints: list[LonLat], load_lb: float, alternatives: bool) -> 
         body["alternative_routes"] = {"target_count": TARGET_ROUTES, "share_factor": 0.6, "weight_factor": 1.6}
     with _client() as client:
         resp = client.post(ORS_URL, json=body, headers={"Authorization": settings.ORS_API_KEY})
+    if resp.status_code == 429:
+        raise RoutingRateLimited("OpenRouteService rate limit reached")
     if resp.status_code != 200:
         raise RoutingError(_ors_error(resp))
     return [_ors_feature_to_route(f) for f in resp.json()["features"]]
@@ -149,15 +159,36 @@ def _osrm_routes(waypoints: list[LonLat], alternatives: bool) -> list[Route]:
 
 def _fetch(waypoints: list[LonLat], load_lb: float, alternatives: bool) -> list[Route]:
     if settings.ORS_API_KEY:
-        return _ors_routes(waypoints, load_lb, alternatives)
+        try:
+            return _ors_routes(waypoints, load_lb, alternatives)
+        except RoutingRateLimited:
+            # Free ORS key allows 40 requests/min. Rather than drop a route, use OSRM for this one;
+            # its provider tag says so and the UI labels it.
+            log.warning("ORS rate limited; falling back to OSRM for %d waypoints", len(waypoints))
     return _osrm_routes(waypoints, alternatives)
 
 
 # --------------------------------------------------------------------------- planning
 
 
+ROUTE_CACHE_TTL_S = 30 * 60
+
+
 def plan_routes(origin: LonLat, destination: LonLat, load_lb: float) -> list[Route]:
-    """Return up to three distinct routes, fastest first."""
+    """Return up to three distinct routes, fastest first (cached: road networks don't change by the minute)."""
+    # Weight only matters to ORS via whole tonnes, so bucket by tonne.
+    key = "routes:{:.4f},{:.4f}:{:.4f},{:.4f}:{}:{}".format(
+        *origin, *destination, round(load_lb / LB_PER_TONNE), bool(settings.ORS_API_KEY)
+    )
+    cached = cache.get(key)
+    if cached is not None:
+        return copy.deepcopy(cached)
+    routes = _plan_routes(origin, destination, load_lb)
+    cache.set(key, routes, ROUTE_CACHE_TTL_S)
+    return copy.deepcopy(routes)
+
+
+def _plan_routes(origin: LonLat, destination: LonLat, load_lb: float) -> list[Route]:
     straight_mi = haversine_mi(origin, destination)
     if straight_mi < 0.5:
         raise RoutingError("Origin and destination are the same place.")
@@ -199,7 +230,7 @@ def _detour_routes(origin: LonLat, destination: LonLat, load_lb: float) -> list[
             return route
         return None
 
-    with ThreadPoolExecutor(max_workers=DETOUR_PARALLEL) as pool:
+    with ThreadPoolExecutor(max_workers=DETOUR_PARALLEL_ORS if settings.ORS_API_KEY else DETOUR_PARALLEL) as pool:
         return [r for r in pool.map(one, vias) if r is not None]
 
 
@@ -210,6 +241,8 @@ def _distinct(routes: list[Route]) -> list[Route]:
     kept: list[tuple[Route, set]] = []
     for route in ordered:
         if route.duration_s > fastest * MAX_DETOUR_FACTOR:
+            continue
+        if route.provider.endswith("+via") and _backtrack_share(route) > MAX_BACKTRACK:
             continue
         cells = _cells(route)
         if all(_overlap(cells, other) < DUPLICATE_OVERLAP for _, other in kept):
@@ -226,6 +259,18 @@ def _cells(route: Route, cell_deg: float = 0.05) -> set[tuple[int, int]]:
             t = k / steps
             cells.add((int((lon1 + (lon2 - lon1) * t) / cell_deg), int((lat1 + (lat2 - lat1) * t) / cell_deg)))
     return cells
+
+
+def _backtrack_share(route: Route, cell_deg: float = 0.02) -> float:
+    """Share of the route's grid cells that it enters twice: ~0 for a clean drive, high for a spur."""
+    seq = []
+    for lon, lat in route.coords:
+        cell = (int(lon / cell_deg), int(lat / cell_deg))
+        if not seq or seq[-1] != cell:
+            seq.append(cell)
+    if not seq:
+        return 0.0
+    return 1 - len(set(seq)) / len(seq)
 
 
 def _overlap(a: set, b: set) -> float:

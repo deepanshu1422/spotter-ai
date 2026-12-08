@@ -56,7 +56,7 @@ def test_plan_routes_tops_up_with_detours(settings):
     assert len(routes) == 3
     assert [r.label for r in routes] == ["Route A", "Route B", "Route C"]
     assert routes[0].duration_s == 3600
-    assert len(calls) == 5  # one direct + four detour attempts
+    assert len(calls) == 1 + len(routing.DETOUR_OFFSETS)  # direct + every detour attempt
 
 
 @respx.mock
@@ -82,3 +82,37 @@ def test_ors_request_carries_truck_weight(settings):
     assert b'"weight":20.0' in body.replace(b" ", b"")
     assert routes[0].vertex_time_s[-1] == pytest.approx(7200)
     assert routes[0].vertex_time_s[1] == pytest.approx(3600, rel=0.01)
+
+
+def test_backtracking_detour_is_dropped():
+    clean = line([(-100, 40), (-99, 40), (-98, 40)], 5)
+    spur = line([(-100, 40), (-99.5, 40.5), (-99.5, 41.0), (-99.5, 40.5), (-98, 40)], 5.5)
+    spur.provider = "osrm-car+via"
+    assert routing._backtrack_share(spur) > routing.MAX_BACKTRACK
+    assert _distinct([clean, spur]) == [clean]
+
+
+@respx.mock
+def test_ors_rate_limit_falls_back_to_osrm(settings):
+    settings.ORS_API_KEY = "k"
+    respx.post(routing.ORS_URL).mock(return_value=httpx.Response(429, json={}))
+    respx.get(url__startswith="https://router.project-osrm.org").mock(
+        return_value=httpx.Response(200, json=osrm_payload([([[-100, 40], [-99, 40], [-98, 40]], 3600)]))
+    )
+    routes = routing._fetch([(-100, 40), (-98, 40)], 30_000, alternatives=False)
+    assert routes[0].provider == "osrm-car"
+
+
+@respx.mock
+def test_plan_routes_is_cached(settings):
+    settings.ORS_API_KEY = ""
+    from django.core.cache import cache
+
+    cache.clear()
+    calls = respx.get(url__startswith="https://router.project-osrm.org").mock(
+        return_value=httpx.Response(200, json=osrm_payload([([[-90, 35], [-89, 35], [-88, 35]], 3600)]))
+    )
+    plan_routes((-90, 35), (-88, 35), 30_000)
+    first = calls.call_count
+    plan_routes((-90, 35), (-88, 35), 30_000)
+    assert calls.call_count == first
