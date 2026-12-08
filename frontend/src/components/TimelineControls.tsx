@@ -23,6 +23,8 @@ interface Props {
   onShowHeatmap: (v: boolean) => void;
   heatmapStatus: "loading" | "retrying" | "error" | "ready";
   truckNote: string | null;
+  /** Rendered in the page flow (phones) rather than floating over the map. */
+  inline?: boolean;
 }
 
 export function TimelineControls(p: Props) {
@@ -39,7 +41,13 @@ export function TimelineControls(p: Props) {
   }
 
   return (
-    <div className="pointer-events-auto rounded-lg border border-line bg-white/95 px-2.5 pt-2 pb-1 sm:px-3 sm:pt-2.5 sm:pb-1.5 shadow-[0_8px_30px_rgb(28_31_35/0.16)] backdrop-blur">
+    <div
+      className={
+        p.inline
+          ? "px-1.5 pt-1"
+          : "pointer-events-auto rounded-lg border border-line bg-white/95 px-3 pt-2.5 pb-1.5 shadow-[0_8px_30px_rgb(28_31_35/0.16)] backdrop-blur"
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex items-center gap-2.5">
           <button
@@ -48,7 +56,7 @@ export function TimelineControls(p: Props) {
               if (!p.playing && p.hour >= MAX_HOUR) p.onHour(0);
               p.onPlaying(!p.playing);
             }}
-            className="grid size-8 place-items-center rounded-md bg-ink text-white hover:bg-black"
+            className="grid size-9 place-items-center rounded-md bg-ink text-white hover:bg-black sm:size-8"
             aria-label={p.playing ? "Pause" : "Play forecast"}
           >
             {p.playing ? (
@@ -78,7 +86,7 @@ export function TimelineControls(p: Props) {
                 aria-checked={p.metric === m.id}
                 disabled={!p.showHeatmap}
                 onClick={() => p.onMetric(m.id)}
-                className={`border-l border-line px-2 py-1 text-xs first:border-l-0 disabled:opacity-40 ${
+                className={`border-l border-line px-2.5 py-1.5 text-xs first:border-l-0 sm:px-2 sm:py-1 disabled:opacity-40 ${
                   p.metric === m.id ? "bg-ink text-white" : "text-ink hover:bg-paper"
                 }`}
               >

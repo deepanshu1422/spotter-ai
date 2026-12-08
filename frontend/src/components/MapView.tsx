@@ -6,6 +6,7 @@ import type { Checkpoint, Heatmap, LonLat, RouteOption, Stop, TripPlan } from ".
 import { fmtDuration, fmtTime } from "../lib/format";
 import { riskColor, riskLabel, RISK_COLORS, UNKNOWN_COLOR } from "../lib/risk";
 import { cumulativeMiles, truckAt } from "../lib/timeline";
+import { DESKTOP_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { EndpointIcon } from "./PlaceInput";
 
 // OpenFreeMap Liberty, vendored in /public with its slow Natural Earth raster layer removed and
@@ -50,6 +51,7 @@ export function MapView(props: Props) {
   const { plan, heatmap, selectedId, hoveredId, hour, metric, showHeatmap, focusCheckpoint } = props;
   const mapRef = useRef<MapRef>(null);
   const [popup, setPopup] = useState<PopupState | null>(null);
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [cursor, setCursor] = useState("");
   const [styleIndex, setStyleIndex] = useState(0);
   const [mapReady, setMapReady] = useState(false);
@@ -62,7 +64,10 @@ export function MapView(props: Props) {
     if (!plan || !mapRef.current) return;
     // Leave room at the bottom for the timeline panel that floats over the map.
     mapRef.current.fitBounds(boundsOf(plan.routes.flatMap((r) => r.geometry)), {
-      padding: { top: 50, left: 40, right: 50, bottom: 170 },
+      // Desktop: leave room for the timeline panel floating over the map. Phones: it sits below.
+      padding: isDesktop
+        ? { top: 50, left: 40, right: 50, bottom: 170 }
+        : { top: 36, left: 24, right: 48, bottom: 28 },
       duration: 900,
     });
     setPopup(null);
@@ -122,8 +127,16 @@ export function MapView(props: Props) {
       onMouseLeave={() => props.onHoverRoute(null)}
       onClick={onClick}
       dragRotate={false}
-      attributionControl={{ compact: true }}
+      // Phones get a one-line credit (below) instead of MapLibre's box, which opens over the routes.
+      attributionControl={isDesktop ? { compact: true } : false}
     >
+      {!isDesktop && (
+        <div className="pointer-events-auto absolute right-1 bottom-1 rounded-sm bg-white/80 px-1 text-[9.5px] leading-[14px] text-muted">
+          <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> ©{" "}
+          <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> ©{" "}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>
+        </div>
+      )}
       <NavigationControl position="top-right" showCompass={false} />
 
       {heatmap && (
@@ -451,7 +464,7 @@ function MapPopup({ popup, onClose, hourLabel }: { popup: PopupState; onClose: (
   const [lon, lat] =
     popup.kind === "checkpoint" ? [popup.cp.lon, popup.cp.lat] : popup.kind === "stop" ? [popup.stop.lon, popup.stop.lat] : [popup.lon, popup.lat];
   return (
-    <Popup longitude={lon} latitude={lat} onClose={onClose} closeOnClick={false} maxWidth="260px" offset={10}>
+    <Popup longitude={lon} latitude={lat} onClose={onClose} closeOnClick={false} maxWidth="260px" offset={10} focusAfterOpen={false}>
       {popup.kind === "checkpoint" && <CheckpointDetails cp={popup.cp} />}
       {popup.kind === "stop" && (
         <div className="text-xs">

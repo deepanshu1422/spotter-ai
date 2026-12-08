@@ -8,6 +8,7 @@ import { type HeatMetric, MapView } from "./components/MapView";
 import { RouteList } from "./components/RouteList";
 import { TimelineControls } from "./components/TimelineControls";
 import { type FormState, initialForm, toRequest, TripForm } from "./components/TripForm";
+import { DESKTOP_QUERY, useMediaQuery } from "./hooks/useMediaQuery";
 import { fmtTime, toLocalInput } from "./lib/format";
 import { cumulativeMiles, truckAt } from "./lib/timeline";
 
@@ -20,10 +21,14 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [metric, setMetric] = useState<HeatMetric>("risk");
   const [showHeatmap, setShowHeatmap] = useState(true);
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  // On phones the trip form folds into a one-line summary once there is a result to look at.
+  const [editingTrip, setEditingTrip] = useState(false);
 
   const planMutation = useMutation({
     mutationFn: api.plan,
     onSuccess: (plan) => {
+      setEditingTrip(false);
       setSelectedId(plan.recommended_id);
       setFocusCp(null);
       setHour(0);
@@ -67,12 +72,29 @@ export default function App() {
   const truck = selected ? truckAt(selected, hour * 3600, cum) : null;
   const truckNote = truck && selected ? describeTruck(truck.status, truck.mile, selected.label) : null;
 
+  const timeline = plan ? (
+    <TimelineControls
+      departure={plan.departure}
+      hour={hour}
+      onHour={setHour}
+      playing={playing}
+      onPlaying={setPlaying}
+      metric={metric}
+      onMetric={setMetric}
+      showHeatmap={showHeatmap}
+      onShowHeatmap={setShowHeatmap}
+      heatmapStatus={heatmapStatus}
+      truckNote={truckNote}
+      inline={!isDesktop}
+    />
+  ) : null;
+
   const recommended = plan?.routes.find((r) => r.id === plan.recommended_id);
   const delay = plan?.delay_suggestion;
 
   return (
     <div className="flex min-h-full flex-col lg:h-full lg:flex-row">
-      <aside className="z-10 flex w-full shrink-0 flex-col border-line bg-paper lg:w-[400px] lg:border-r">
+      <aside className="z-10 order-4 flex w-full shrink-0 flex-col border-line bg-paper lg:order-none lg:w-[400px] lg:border-r">
         <header className="hidden items-baseline justify-between border-b border-line px-4 pt-3.5 pb-3 lg:flex">
           <div className="flex items-center gap-2">
             <Mark />
@@ -82,7 +104,20 @@ export default function App() {
         </header>
 
         <div className="flex-1 lg:overflow-y-auto">
-          <Section n="01" title="Trip">
+          <Section
+            n="01"
+            title="Trip"
+            aside={
+              !isDesktop && plan && editingTrip ? (
+                <button type="button" className="text-xs font-medium text-accent" onClick={() => setEditingTrip(false)}>
+                  Cancel
+                </button>
+              ) : null
+            }
+          >
+            {!isDesktop && plan && !editingTrip ? (
+              <TripSummary form={form} loading={planMutation.isPending} onEdit={() => setEditingTrip(true)} />
+            ) : (
             <TripForm
               form={form}
               onChange={(next) => {
@@ -93,6 +128,7 @@ export default function App() {
               onSubmit={submit}
               loading={planMutation.isPending}
             />
+            )}
             {planMutation.isError && (
               <p className="mt-3 border-l-2 border-risk-3 pl-2 text-sm text-risk-3">{planMutation.error.message}</p>
             )}
@@ -146,14 +182,14 @@ export default function App() {
         </div>
       </aside>
 
-      <header className="order-first flex items-baseline justify-between border-b border-line bg-paper px-4 py-2.5 lg:hidden">
+      <header className="order-1 flex items-baseline justify-between border-b border-line bg-paper px-4 py-2.5 lg:hidden">
         <div className="flex items-center gap-2">
           <Mark />
           <span className="text-[16px] font-semibold tracking-tight">Stormline</span>
         </div>
         <span className="text-[11px] text-muted">truck route weather</span>
       </header>
-      <main className="relative order-first h-[62vh] shrink-0 lg:order-none lg:h-auto lg:flex-1">
+      <main className="relative order-2 h-[52svh] min-h-[300px] shrink-0 lg:order-none lg:h-auto lg:flex-1">
         <MapView
           plan={plan ?? null}
           heatmap={heatmapQuery.data ?? null}
@@ -167,21 +203,9 @@ export default function App() {
           onHoverRoute={setHoveredId}
         />
         {plan ? (
-          <div className="pointer-events-none absolute inset-x-2 bottom-8 mx-auto max-w-2xl sm:inset-x-3">
-            <TimelineControls
-              departure={plan.departure}
-              hour={hour}
-              onHour={setHour}
-              playing={playing}
-              onPlaying={setPlaying}
-              metric={metric}
-              onMetric={setMetric}
-              showHeatmap={showHeatmap}
-              onShowHeatmap={setShowHeatmap}
-              heatmapStatus={heatmapStatus}
-              truckNote={truckNote}
-            />
-          </div>
+          isDesktop && (
+            <div className="pointer-events-none absolute inset-x-3 bottom-8 mx-auto max-w-2xl">{timeline}</div>
+          )
         ) : (
           <div className="pointer-events-none absolute top-4 left-4 max-w-xs rounded-md border border-line bg-white/95 px-3 py-2.5 text-[13px] leading-relaxed shadow-sm">
             {planMutation.isPending ? (
@@ -195,6 +219,8 @@ export default function App() {
           </div>
         )}
       </main>
+      {/* Phones: the timeline sits under the map instead of covering a third of it. */}
+      {plan && !isDesktop && <div className="order-3 border-b border-line bg-paper px-2 py-2">{timeline}</div>}
     </div>
   );
 }
@@ -214,7 +240,7 @@ function Section({
 }) {
   return (
     <section className="border-b border-line py-3.5 last:border-b-0">
-      <div className="mb-2.5 flex items-center justify-between gap-2 px-4">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4">
         <h2 className="eyebrow">
           <span className="mr-1.5 text-ink/40">{n}</span>
           {title}
@@ -223,6 +249,30 @@ function Section({
       </div>
       <div className={flush ? "" : "px-4"}>{children}</div>
     </section>
+  );
+}
+
+function TripSummary({ form, loading, onEdit }: { form: FormState; loading: boolean; onEdit: () => void }) {
+  const dep = form.departureLocal ? fmtTime(new Date(form.departureLocal)) : "";
+  const load = Number(form.loadLb).toLocaleString();
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="truncate text-[15px] font-medium">
+          {form.origin?.label ?? "?"} <span className="text-muted">→</span> {form.destination?.label ?? "?"}
+        </p>
+        <p className="mt-0.5 font-mono text-[11.5px] text-muted">
+          {dep} · {load} lb · every {form.interval} mi{form.hos ? " · HOS" : ""}
+        </p>
+      </div>
+      {loading ? (
+        <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-line border-t-accent" aria-label="Planning" />
+      ) : (
+        <button type="button" onClick={onEdit} className="shrink-0 rounded-md border border-line bg-white px-3 py-1.5 text-[13px] font-medium">
+          Edit trip
+        </button>
+      )}
+    </div>
   );
 }
 

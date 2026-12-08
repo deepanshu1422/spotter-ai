@@ -105,7 +105,7 @@ export function TripForm({ form, onChange, onSubmit, loading }: Props) {
         ))}
       </p>
 
-      <div className="grid grid-cols-[1fr_7.5rem] gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
         <div>
           <label className="eyebrow mb-1 block" htmlFor="departure">
             Depart · {localTz}

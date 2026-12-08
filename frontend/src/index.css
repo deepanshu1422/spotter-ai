@@ -106,3 +106,19 @@ input[type="range"].timeline::-moz-range-thumb {
   background: var(--color-accent);
   border: 2px solid #fff;
 }
+
+/* Touch screens: a thumb you can actually grab. */
+@media (pointer: coarse) {
+  input[type="range"].timeline {
+    height: 32px;
+  }
+  input[type="range"].timeline::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    margin-top: -9.5px;
+  }
+  input[type="range"].timeline::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
+}
