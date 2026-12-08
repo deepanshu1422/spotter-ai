@@ -24,3 +24,4 @@ dist/
 demo/out/
 demo/work/
 demo/node_modules/
+demo/.venv/

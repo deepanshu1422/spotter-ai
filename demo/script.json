@@ -1,0 +1,165 @@
+{
+  "voice": "yl2ZDV1MzN4HbQJbMihG",
+  "scenes": [
+    {
+      "id": "s01_hook",
+      "chapter": "00 · Intro",
+      "text": "A dispatcher sending a truck from Seattle to Billings doesn't need today's weather. They need the weather at mile four hundred, at the hour this truck actually gets there, with this load on it. Stormline answers that. Three truck routes, each checked against the forecast for the hour the truck arrives, and a recommendation that explains itself. This walkthrough is about how it's built.",
+      "shots": [
+        [
+          "card:title",
+          0.42
+        ],
+        [
+          "app:overview",
+          0.58
+        ]
+      ]
+    },
+    {
+      "id": "s02_arch",
+      "chapter": "01 · Architecture",
+      "text": "The front end is React and TypeScript, built with Vite and drawn with MapLibre, hosted on Vercel. The back end is a stateless Django REST API on Railway. There's no database, because every answer comes from live providers, so it scales by adding instances. OpenRouteService's heavy-goods profile does the routing, which makes load weight a real routing input, with the public OSRM server as a fallback. Open-Meteo supplies hourly forecasts. One request, POST plan, runs the whole pipeline: route, place checkpoints, compute arrival times, fetch every forecast in one batch, score risk, rank, and return. The heatmap is a separate request, so routes appear first and the weather field fills in after.",
+      "shots": [
+        [
+          "card:arch",
+          1.0
+        ]
+      ]
+    },
+    {
+      "id": "s03_trip",
+      "chapter": "02 · Planning a trip",
+      "text": "Here it is running. Seattle to Billings, leaving now, forty-five thousand pounds, a checkpoint every twenty-five miles. Three heavy-goods routes come back. Each card shows total time including mandatory rest, the distance, and a risk strip that shows where along the route the weather sits, with rest stops marked as ticks. The recommendation is one sentence, and it names the rule that decided it. This week's weather is mild, so the worst anything reaches is Moderate. The Severe paths are covered by tests, which I'll come to.",
+      "shots": [
+        [
+          "app:plan",
+          1.0
+        ]
+      ]
+    },
+    {
+      "id": "s04_eta",
+      "chapter": "03 · Arrival times",
+      "text": "Most of the work is in getting the arrival time right, because a forecast is only useful at the right hour. The time to reach any mile comes from the router's own per-edge durations, not an average speed, so slow mountain passes and fast interstate are each respected. Then hours of service: a thirty-minute break after eight hours of driving, and a ten-hour reset after eleven. Every checkpoint after a rest moves ten hours later, which can put it in a completely different storm. On the map, the truck parks at the rest stop while the clock keeps running.",
+      "shots": [
+        [
+          "card:code_sampling",
+          0.55
+        ],
+        [
+          "app:hos",
+          0.45
+        ]
+      ]
+    },
+    {
+      "id": "s05_risk",
+      "chapter": "04 · Weather and risk",
+      "text": "Forecasts are hourly, so conditions are interpolated between the two hours on either side of the arrival time. Past the forecast horizon, or where the provider returns gaps, the checkpoint says no forecast instead of quietly pretending it's calm. The risk table is coded with its edges spelled out: which bounds are inclusive and which are exclusive. Load rules can only raise a level, never lower it, so thirty-five mile-an-hour wind on a truck over forty thousand pounds becomes Severe. Every checkpoint carries the reason it got its level, so the popup tells you which rule fired.",
+      "shots": [
+        [
+          "card:code_weather",
+          0.35
+        ],
+        [
+          "card:code_risk",
+          0.35
+        ],
+        [
+          "app:popup",
+          0.3
+        ]
+      ]
+    },
+    {
+      "id": "s06_rec",
+      "chapter": "05 · The recommendation",
+      "text": "Ranking follows the brief: fewest No-Travel miles, then Severe, then High, then average risk, and finally time. It's written as elimination rounds, each one keeping every route within a tolerance of the best. That design came from a real bug. Testing Seattle to Salt Lake City, the app recommended a route four hours slower and said time had decided it. Average risk was compared in fixed buckets of point one, so point one two and point zero four fell into different buckets, and the fastest route dropped out. Measuring the tolerance from the best route fixed it. The rationale now explains why the fastest route lost, and a regression test pins that exact case.",
+      "shots": [
+        [
+          "card:diff_rec",
+          0.6
+        ],
+        [
+          "card:test_rec",
+          0.4
+        ]
+      ]
+    },
+    {
+      "id": "s07_routes",
+      "chapter": "06 · Alternative routes",
+      "text": "Alternatives took the most iteration. OpenRouteService won't return alternatives beyond about a hundred kilometres, so Stormline builds its own by pushing a waypoint sideways from the middle of the trip. A waypoint in open country tends to snap onto a dead-end road, which gives a route that drives in and straight back out. So each waypoint first moves to the nearest town, and detours that double back on themselves are dropped whenever a cleaner one exists. Candidates that overlap the others by more than eighty percent, or run sixty percent slower than the fastest, are removed. Route sets are cached for thirty minutes, so changing the checkpoint spacing re-plans almost instantly.",
+      "shots": [
+        [
+          "card:code_routing",
+          0.55
+        ],
+        [
+          "app:interval",
+          0.45
+        ]
+      ]
+    },
+    {
+      "id": "s08_heat",
+      "chapter": "07 · Heatmap performance",
+      "text": "Now the part that has to feel smooth. The corridor heatmap loads once: about two hundred points along and beside the routes, forty-eight hours, four metrics. All of it lives in the map's feature properties. Moving the slider doesn't refetch or re-upload anything. It swaps one paint expression, and the GPU blends the two neighbouring hours, so the field morphs continuously instead of jumping hour to hour. Each point is drawn as a soft disc coloured by its own value, not a density sum, so colour always means the risk at that place. The counter in the corner is measured live in this recording, while it plays and while I scrub. Wind, rain and snow switch without a reload.",
+      "shots": [
+        [
+          "app:heatmap",
+          0.72
+        ],
+        [
+          "card:code_heat",
+          0.28
+        ]
+      ]
+    },
+    {
+      "id": "s09_resilience",
+      "chapter": "08 · Free-tier resilience",
+      "text": "Everything runs on free provider tiers, so failure handling matters. Forecast points snap to a grid, so nearby checkpoints share one lookup, and results are cached. When Open-Meteo rate-limits, the API returns a 503 with Retry-After, and the client waits, retries, and says provider busy instead of failing. When the truck-routing key hits its per-minute limit, that one route falls back to OSRM, and the footer says which routes came from where.",
+      "shots": [
+        [
+          "card:code_resilience",
+          1.0
+        ]
+      ]
+    },
+    {
+      "id": "s10_mobile",
+      "chapter": "09 · Mobile",
+      "text": "On a phone the layout changes order: map first, then the timeline under it rather than on top of it, then the results. The trip form folds into one line once there's an answer, so the recommendation is a single scroll away.",
+      "shots": [
+        [
+          "card:phone",
+          1.0
+        ]
+      ]
+    },
+    {
+      "id": "s11_quality",
+      "chapter": "10 · Code and tests",
+      "text": "The back end is small modules with one job each: routing, sampling, weather, risk, recommend, heatmap. Eighty-five tests cover them, with every provider mocked, so the suite runs offline in under a second. That includes the risk-table edges, the load rules, hours of service, the No-Travel-before-Severe ordering, and the bugs found along the way. The README records each interpretation of the brief and why.",
+      "shots": [
+        [
+          "card:tests",
+          1.0
+        ]
+      ]
+    },
+    {
+      "id": "s12_close",
+      "chapter": "11 · Links",
+      "text": "That's Stormline. The app, the code and the decisions are all linked below. Happy to go deeper on any of it live.",
+      "shots": [
+        [
+          "card:end",
+          1.0
+        ]
+      ]
+    }
+  ]
+}
