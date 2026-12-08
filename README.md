@@ -37,7 +37,7 @@ npm run dev                     # http://localhost:5173, proxies /api to :8000
 
 Without `ORS_API_KEY` the API still works: it falls back to the public OSRM server (car profile, no weight restriction) and says so in the UI.
 
-Tests: `cd backend && .venv/bin/pytest` (77 tests: every band edge, the load rules, sampling, HOS timing, recommendation order, route de-duplication, weather caching, API validation).
+Tests: `cd backend && .venv/bin/pytest` (85 tests: every band edge, the load rules, sampling, HOS timing, recommendation order, route de-duplication, weather caching, API validation).
 
 ## How it works
 
@@ -89,6 +89,8 @@ How the brief's edge cases are read:
 - Each point is a soft disc coloured by **its own value** (not a density sum like a classic heatmap), mapped onto the same 0–4 scale and band edges as the checkpoints. Colours mean the same thing on every layer. Click anywhere on the field to read the values there.
 
 ## API
+
+Full reference with request rules, real responses, risk table and errors: [docs/API.md](docs/API.md).
 
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
