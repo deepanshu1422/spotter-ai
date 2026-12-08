@@ -1,0 +1,229 @@
+"""Route generation.
+
+Primary provider: OpenRouteService `driving-hgv` (truck profile, honours the load weight).
+Fallback: public OSRM demo server (car profile) when no ORS key is configured.
+
+Neither provider reliably returns three alternatives for long trips (ORS only computes
+alternatives under ~100 km; OSRM usually returns one or two), so `plan_routes` tops the list
+up with *detour* routes forced through a waypoint offset sideways from the trip midpoint, then
+drops near-duplicates. The result is always up to three genuinely different corridors.
+"""
+from __future__ import annotations
+
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+
+import httpx
+from django.conf import settings
+
+from .geo import METERS_PER_MILE, LonLat, cumulative_miles, haversine_mi, local_vector_mi, offset_point
+
+log = logging.getLogger(__name__)
+
+ORS_URL = "https://api.openrouteservice.org/v2/directions/driving-hgv/geojson"
+OSRM_URL = "https://router.project-osrm.org/route/v1/driving/{coords}"
+
+TARGET_ROUTES = 3
+ORS_ALTERNATIVES_MAX_MI = 60  # ORS public API refuses alternative_routes beyond ~100 km.
+DUPLICATE_OVERLAP = 0.80  # Routes sharing more than this share of their cells are "the same".
+MAX_DETOUR_FACTOR = 1.6  # Ignore detours more than 60% slower than the fastest route.
+DETOUR_OFFSETS = (0.18, -0.18, 0.32, -0.32)  # Sideways offset as a fraction of trip length.
+LB_PER_TONNE = 2204.62
+
+
+class RoutingError(Exception):
+    pass
+
+
+@dataclass
+class Route:
+    """A drivable polyline with the provider's travel time at every vertex."""
+
+    coords: list[LonLat]
+    vertex_time_s: list[float]  # cumulative driving seconds at each vertex
+    distance_mi: float
+    duration_s: float
+    provider: str
+    label: str = ""
+    vertex_mi: list[float] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.vertex_mi:
+            self.vertex_mi = cumulative_miles(self.coords)
+
+
+# --------------------------------------------------------------------------- providers
+
+
+def _client() -> httpx.Client:
+    return httpx.Client(timeout=settings.HTTP_TIMEOUT_S, headers={"User-Agent": "weather-truck-routing/1.0"})
+
+
+def _ors_routes(waypoints: list[LonLat], load_lb: float, alternatives: bool) -> list[Route]:
+    body: dict = {
+        "coordinates": [list(p) for p in waypoints],
+        "instructions": True,
+        "units": "m",
+        "options": {
+            "vehicle_type": "hgv",
+            "profile_params": {"restrictions": {"weight": round(load_lb / LB_PER_TONNE, 1)}},
+        },
+    }
+    if alternatives:
+        body["alternative_routes"] = {"target_count": TARGET_ROUTES, "share_factor": 0.6, "weight_factor": 1.6}
+    with _client() as client:
+        resp = client.post(ORS_URL, json=body, headers={"Authorization": settings.ORS_API_KEY})
+    if resp.status_code != 200:
+        raise RoutingError(_ors_error(resp))
+    return [_ors_feature_to_route(f) for f in resp.json()["features"]]
+
+
+def _ors_error(resp: httpx.Response) -> str:
+    try:
+        return f"OpenRouteService: {resp.json()['error']['message']}"
+    except Exception:  # noqa: BLE001 - provider error bodies are not guaranteed JSON
+        return f"OpenRouteService returned HTTP {resp.status_code}"
+
+
+def _ors_feature_to_route(feature: dict) -> Route:
+    coords = [(c[0], c[1]) for c in feature["geometry"]["coordinates"]]
+    segment_mi = [0.0] + [haversine_mi(a, b) for a, b in zip(coords, coords[1:])]
+    seconds_per_edge = [0.0] * len(coords)
+    # Spread each instruction step's duration over its edges in proportion to edge length.
+    for segment in feature["properties"]["segments"]:
+        for step in segment.get("steps", []):
+            start, end = step["way_points"]
+            length = sum(segment_mi[start + 1 : end + 1])
+            for i in range(start + 1, end + 1):
+                share = segment_mi[i] / length if length > 0 else 1 / max(1, end - start)
+                seconds_per_edge[i] += step["duration"] * share
+    summary = feature["properties"]["summary"]
+    return Route(
+        coords=coords,
+        vertex_time_s=_cumsum(seconds_per_edge),
+        distance_mi=summary["distance"] / METERS_PER_MILE,
+        duration_s=summary["duration"],
+        provider="openrouteservice-hgv",
+    )
+
+
+def _osrm_routes(waypoints: list[LonLat], alternatives: bool) -> list[Route]:
+    coords = ";".join(f"{lon:.6f},{lat:.6f}" for lon, lat in waypoints)
+    params = {
+        "alternatives": str(TARGET_ROUTES) if alternatives else "false",
+        "overview": "full",
+        "geometries": "geojson",
+        "annotations": "duration",
+    }
+    with _client() as client:
+        resp = client.get(OSRM_URL.format(coords=coords), params=params)
+    data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+    if resp.status_code != 200 or data.get("code") != "Ok":
+        raise RoutingError(f"OSRM: {data.get('message') or data.get('code') or resp.status_code}")
+    routes = []
+    for r in data["routes"]:
+        edge_s = [0.0]
+        for leg in r["legs"]:
+            edge_s.extend(leg["annotation"]["duration"])
+        line = [(c[0], c[1]) for c in r["geometry"]["coordinates"]]
+        # Multi-leg OSRM geometries repeat no vertices, but annotations are per leg; pad defensively.
+        edge_s = (edge_s + [0.0] * len(line))[: len(line)]
+        routes.append(
+            Route(
+                coords=line,
+                vertex_time_s=_cumsum(edge_s),
+                distance_mi=r["distance"] / METERS_PER_MILE,
+                duration_s=r["duration"],
+                provider="osrm-car",
+            )
+        )
+    return routes
+
+
+def _fetch(waypoints: list[LonLat], load_lb: float, alternatives: bool) -> list[Route]:
+    if settings.ORS_API_KEY:
+        return _ors_routes(waypoints, load_lb, alternatives)
+    return _osrm_routes(waypoints, alternatives)
+
+
+# --------------------------------------------------------------------------- planning
+
+
+def plan_routes(origin: LonLat, destination: LonLat, load_lb: float) -> list[Route]:
+    """Return up to three distinct routes, fastest first."""
+    straight_mi = haversine_mi(origin, destination)
+    if straight_mi < 0.5:
+        raise RoutingError("Origin and destination are the same place.")
+
+    want_native_alts = not settings.ORS_API_KEY or straight_mi <= ORS_ALTERNATIVES_MAX_MI
+    routes = _fetch([origin, destination], load_lb, alternatives=want_native_alts)
+    if not routes:
+        raise RoutingError("No drivable route found between these points.")
+
+    candidates = list(routes)
+    if len(_distinct(candidates)) < TARGET_ROUTES:
+        candidates.extend(_detour_routes(origin, destination, load_lb))
+
+    chosen = _distinct(candidates)[:TARGET_ROUTES]
+    for i, route in enumerate(chosen):
+        route.label = f"Route {chr(ord('A') + i)}"
+    return chosen
+
+
+def _detour_routes(origin: LonLat, destination: LonLat, load_lb: float) -> list[Route]:
+    """Routes forced through waypoints offset perpendicular to the trip at its midpoint."""
+    east, north = local_vector_mi(origin, destination)
+    length = (east**2 + north**2) ** 0.5
+    perp = (-north / length, east / length)  # unit vector, left of travel direction
+    mid = ((origin[0] + destination[0]) / 2, (origin[1] + destination[1]) / 2)
+    vias = [offset_point(mid, perp[0] * f * length, perp[1] * f * length) for f in DETOUR_OFFSETS]
+
+    def one(via: LonLat) -> Route | None:
+        try:
+            route = _fetch([origin, via, destination], load_lb, alternatives=False)[0]
+        except (RoutingError, httpx.HTTPError) as exc:  # a detour that fails is simply skipped
+            log.info("detour via %s skipped: %s", via, exc)
+            return None
+        route.provider += "+via"
+        return route
+
+    with ThreadPoolExecutor(max_workers=len(vias)) as pool:
+        return [r for r in pool.map(one, vias) if r is not None]
+
+
+def _distinct(routes: list[Route]) -> list[Route]:
+    """Fastest-first list with near-duplicates and absurd detours removed."""
+    ordered = sorted(routes, key=lambda r: r.duration_s)
+    fastest = ordered[0].duration_s
+    kept: list[tuple[Route, set]] = []
+    for route in ordered:
+        if route.duration_s > fastest * MAX_DETOUR_FACTOR:
+            continue
+        cells = _cells(route)
+        if all(_overlap(cells, other) < DUPLICATE_OVERLAP for _, other in kept):
+            kept.append((route, cells))
+    return [r for r, _ in kept]
+
+
+def _cells(route: Route, cell_deg: float = 0.05) -> set[tuple[int, int]]:
+    """Grid cells (~3-5 km) the route passes through, densified so long edges are not skipped."""
+    cells = set()
+    for (lon1, lat1), (lon2, lat2) in zip(route.coords, route.coords[1:]):
+        steps = max(1, int(max(abs(lon2 - lon1), abs(lat2 - lat1)) / cell_deg))
+        for k in range(steps + 1):
+            t = k / steps
+            cells.add((int((lon1 + (lon2 - lon1) * t) / cell_deg), int((lat1 + (lat2 - lat1) * t) / cell_deg)))
+    return cells
+
+
+def _overlap(a: set, b: set) -> float:
+    return len(a & b) / max(1, min(len(a), len(b)))
+
+
+def _cumsum(values: list[float]) -> list[float]:
+    out, total = [], 0.0
+    for v in values:
+        total += v
+        out.append(total)
+    return out
