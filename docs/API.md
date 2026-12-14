@@ -1,6 +1,6 @@
 # Stormline API
 
-Base URL: `https://api-production-3b3df9b9.up.railway.app/api` (local: `http://localhost:8000/api`)
+Base URL: `https://stormline-api.vercel.app/api` (local: `http://localhost:8000/api`)
 
 The API is stateless JSON over HTTPS: no auth, no database, no sessions. Each response is computed from live providers (OpenRouteService or OSRM for routes, Open-Meteo for forecasts) and cached in memory for 30 minutes.
 
@@ -23,7 +23,7 @@ Conventions:
 ## GET /health
 
 ```bash
-curl https://api-production-3b3df9b9.up.railway.app/api/health
+curl https://stormline-api.vercel.app/api/health
 ```
 
 ```json
@@ -41,7 +41,7 @@ Autocomplete for a place name. Uses the ORS geocoder limited to US, CA and MX wh
 | `q` | string | Under 2 characters returns `{"results": []}` without calling the provider |
 
 ```bash
-curl "https://api-production-3b3df9b9.up.railway.app/api/geocode?q=Denver"
+curl "https://stormline-api.vercel.app/api/geocode?q=Denver"
 ```
 
 ```json
@@ -73,7 +73,7 @@ Plans up to three distinct heavy-goods routes. Checks the forecast at every chec
 | `hours_of_service` | boolean | Default `true`. Adds the 30-min break after 8 h of driving and the 10-h reset after 11 h |
 
 ```bash
-curl -X POST https://api-production-3b3df9b9.up.railway.app/api/trips/plan \
+curl -X POST https://stormline-api.vercel.app/api/trips/plan \
   -H 'content-type: application/json' \
   -d '{
     "origin":      {"label": "Denver, CO",  "lat": 39.7392, "lon": -104.9903},

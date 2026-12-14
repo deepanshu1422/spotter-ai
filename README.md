@@ -16,7 +16,7 @@ Enter an origin, a destination, a departure time and a load weight. The app:
 ## Live
 
 - App: https://stormline-kappa.vercel.app
-- API: https://api-production-3b3df9b9.up.railway.app/api/health
+- API: https://stormline-api.vercel.app/api/health
 
 ## Run locally
 
@@ -110,7 +110,7 @@ frontend/  Vite + React 19 + TypeScript, MapLibre GL (react-map-gl), TanStack Qu
 ```
 
 ## Deploy
-- **API → Railway** from `backend/Dockerfile` (gunicorn, 1 worker × 8 threads so the in-memory forecast cache is shared). Env: `DJANGO_SECRET_KEY`, `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `ORS_API_KEY`.
+- **API → Vercel** from `backend/` (Django, detected automatically). Env: `DJANGO_SECRET_KEY`, `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `ORS_API_KEY`. The forecast cache is in memory, so each serverless instance keeps its own. `backend/Dockerfile` still runs the API on any container host (gunicorn, 1 worker × 8 threads).
 - **Web → Vercel** from `frontend/`. Env: `VITE_API_URL=https://<api host>`.
 
 ## Trade-offs and limits
